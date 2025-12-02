@@ -64,6 +64,17 @@ class ProcessingEnv:
   timesketch_cli_quick: bool = True
   timesketch_cli_debug: bool = False
   timesketch_cli_extra_args: list[str] = field(default_factory=list)
+  upload_mode: str = "opensearch_ts"
+  opensearch_host: str = "timesketch-poc-opensearch-cluster"
+  opensearch_port: int = 9200
+  opensearch_use_ssl: bool = False
+  opensearch_verify_certs: bool = False
+  opensearch_user: Optional[str] = None
+  opensearch_password: Optional[str] = None
+  opensearch_mappings: Optional[Path] = None
+  opensearch_ca_certs: Optional[Path] = None
+  opensearch_flush_interval: Optional[int] = None
+  opensearch_timeout: Optional[int] = None
 
   @property
   def headers(self) -> Dict[str, str]:
@@ -148,7 +159,7 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       linux_watch_dir=linux_watch,
       converter_script=_optional_path(get("TS_CONVERTER_SCRIPT")) or DEFAULT_CONVERTER_SCRIPT,
       ize_password=get("TS_IZE_PASSWORD"),
-      log2timeline_image=get("TS_LOG2TIMELINE_IMAGE", "log2timeline/plaso:20240826"),
+      log2timeline_image=get("TS_LOG2TIMELINE_IMAGE", "log2timeline/plaso:20250918"),
       hayabusa_path=_optional_path(get("TS_HAYABUSA_ZIP")),
       hayabusa_rules=_optional_path(get("TS_HAYABUSA_RULES")),
       ptt_root=_optional_path(get("TS_PTT_ROOT")),
@@ -181,6 +192,17 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       timesketch_cli_quick=_parse_bool(get("TS_TIMESKETCH_CLI_QUICK"), True),
       timesketch_cli_debug=_parse_bool(get("TS_TIMESKETCH_CLI_DEBUG"), False),
       timesketch_cli_extra_args=extra_cli_args,
+      upload_mode=(get("TS_UPLOAD_MODE", "opensearch_ts") or "opensearch_ts").lower(),
+      opensearch_host=get("TS_OPENSEARCH_HOST", "timesketch-poc-opensearch-cluster"),
+      opensearch_port=int(get("TS_OPENSEARCH_PORT", "9200") or 9200),
+      opensearch_use_ssl=_parse_bool(get("TS_OPENSEARCH_USE_SSL"), False),
+      opensearch_verify_certs=_parse_bool(get("TS_OPENSEARCH_VERIFY_CERTS"), False),
+      opensearch_user=get("TS_OPENSEARCH_USER"),
+      opensearch_password=get("TS_OPENSEARCH_PASSWORD"),
+      opensearch_mappings=_optional_path(get("TS_OPENSEARCH_MAPPINGS")),
+      opensearch_ca_certs=_optional_path(get("TS_OPENSEARCH_CA_CERTS")),
+      opensearch_flush_interval=_parse_int(get("TS_OPENSEARCH_FLUSH_INTERVAL")),
+      opensearch_timeout=_parse_int(get("TS_OPENSEARCH_TIMEOUT")),
   )
 
 

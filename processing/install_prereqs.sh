@@ -36,7 +36,6 @@ APT_PACKAGES=(
   python3-venv
   mono-complete
   jq
-  awscli
 )
 
 echo "[*] Updating apt cache..."
@@ -90,8 +89,42 @@ else
   echo "[!] Could not detect a non-root user to add to the docker group. Run 'usermod -aG docker <user>'."
 fi
 
-echo "[*] Pulling log2timeline 20240826 Docker image..."
-docker pull log2timeline/plaso:20240826
+PLASO_IMAGE="log2timeline/plaso:20250918"
+echo "[*] Pulling log2timeline ${PLASO_IMAGE##*:} Docker image..."
+docker pull "${PLASO_IMAGE}"
+
+TAG_DIR="/opt/plaso/data"
+mkdir -p "${TAG_DIR}"
+TAG_CONTAINER=$(docker create "${PLASO_IMAGE}" /bin/true 2>/dev/null) || TAG_CONTAINER=""
+if [[ -n "${TAG_CONTAINER}" ]]; then
+  copy_tag_file() {
+    local tag_name="$1"
+    local dest="${TAG_DIR}/${tag_name}"
+    local copied="false"
+    for candidate in \
+      "/usr/share/plaso/${tag_name}" \
+      "/usr/share/plaso/data/${tag_name}" \
+      "/usr/local/lib/python3.12/dist-packages/plaso/data/${tag_name}" \
+      "/usr/lib/python3/dist-packages/plaso/data/${tag_name}"
+    do
+      if docker cp "${TAG_CONTAINER}:${candidate}" "${dest}" >/dev/null 2>&1; then
+        chmod 0644 "${dest}"
+        echo "[*] Cached ${tag_name} to ${dest}"
+        copied="true"
+        break
+      fi
+    done
+    if [[ "${copied}" != "true" ]]; then
+      echo "[!] Unable to locate ${tag_name} inside ${PLASO_IMAGE}; please place it in ${dest} manually if you require tagging."
+      rm -f "${dest}"
+    fi
+  }
+  copy_tag_file "tag_windows.txt"
+  copy_tag_file "tag_linux.txt"
+  docker rm "${TAG_CONTAINER}" >/dev/null 2>&1 || true
+else
+  echo "[!] Failed to cache Plaso tag files; docker create ${PLASO_IMAGE} did not succeed."
+fi
 
 HAYABUSA_VERSION="3.7.0"
 HAYABUSA_ROOT="/opt/hayabusa"
@@ -159,19 +192,31 @@ WRAPPER="${TOOLBIN}/plaso-docker.sh"
 cat > "${WRAPPER}" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-IMAGE="${TS_LOG2TIMELINE_IMAGE:-log2timeline/plaso:20240826}"
+IMAGE="${TS_LOG2TIMELINE_IMAGE:-log2timeline/plaso:20250918}"
 DATA_ROOT="${TS_DATA_ROOT:-/mnt/timesketch_data}"
 TEMP_ROOT="${TS_TEMP_ROOT:-/tmp/plaso}"
+MAPPINGS_SRC="${TS_OPENSEARCH_MAPPINGS:-/etc/timesketch/plaso.mappings}"
 
 mkdir -p "${DATA_ROOT}" "${TEMP_ROOT}"
 
-docker run --rm \
-  -u "$(id -u)":"$(id -g)" \
-  -v "${PWD}:/data" \
-  -v "${DATA_ROOT}:${DATA_ROOT}" \
-  -v "${TEMP_ROOT}:${TEMP_ROOT}" \
-  -v /etc/localtime:/etc/localtime:ro \
-  "${IMAGE}" "$@"
+docker_args=(
+  --rm
+  -u "$(id -u)":"$(id -g)"
+  -v "${PWD}:/data"
+  -v "${DATA_ROOT}:${DATA_ROOT}"
+  -v "${TEMP_ROOT}:${TEMP_ROOT}"
+  -v /etc/localtime:/etc/localtime:ro
+)
+
+if [[ -f "${MAPPINGS_SRC}" ]]; then
+  docker_args+=(-v "${MAPPINGS_SRC}:/etc/timesketch/plaso.mappings:ro")
+fi
+
+if [[ -d /opt/plaso/data ]]; then
+  docker_args+=(-v /opt/plaso/data:/opt/plaso/data:ro)
+fi
+
+docker run "${docker_args[@]}" "${IMAGE}" "$@"
 EOF
 chmod +x "${WRAPPER}"
 
