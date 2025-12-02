@@ -1,0 +1,191 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, Optional
+import os
+import shlex
+
+
+ENV_FILE_DEFAULT = ".timesketch_env"
+PROCESSING_DIR = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = PROCESSING_DIR.parent
+DEFAULT_CONVERTER_SCRIPT = PROJECT_ROOT / "tools" / "convert_plaso_timestamps.py"
+
+
+@dataclass
+class ProcessingEnv:
+  """Container for shared environment variables."""
+
+  timesketch_url: str
+  timesketch_token: str
+  default_sketch_id: Optional[int]
+  data_root: Path
+  temp_root: Path
+  windows_watch_dir: Path
+  linux_watch_dir: Path
+  converter_script: Path
+  ize_password: Optional[str]
+  log2timeline_image: str
+  hayabusa_path: Optional[Path]
+  hayabusa_rules: Optional[Path]
+  ptt_root: Optional[Path]
+  mftecmd_path: Optional[str]
+  tag_file_windows: Optional[Path]
+  tag_file_linux: Optional[Path]
+  tagging_windows_enabled: bool
+  tagging_linux_enabled: bool
+  skip_velociraptor: bool
+  verify_ssl: bool
+  windows_bucket: Optional[str]
+  windows_prefix: Optional[str]
+  linux_bucket: Optional[str]
+  linux_prefix: Optional[str]
+  l2t_timezone: str
+  l2t_status_view: Optional[str]
+  l2t_logfile: Optional[Path]
+  l2t_filter_file: Optional[Path]
+  windows_filter_file: Optional[Path]
+  linux_filter_file: Optional[Path]
+  windows_parser_filter: Optional[str]
+  linux_parser_filter: Optional[str]
+  zip_exclude_patterns: list[str] = field(default_factory=list)
+  windows_skip_hayabusa: bool = False
+  windows_skip_mftecmd: bool = False
+  windows_skip_plaso: bool = False
+  zip_password_file: Optional[Path] = None
+  timesketch_username: Optional[str] = None
+  timesketch_password: Optional[str] = None
+  timesketch_auth_mode: str = "http-basic"
+  timesketch_client_id: Optional[str] = None
+  timesketch_client_secret: Optional[str] = None
+  hayabusa_sketch_id: Optional[int] = None
+  timesketch_cli: str = "timesketch_importer"
+  timesketch_cli_quick: bool = True
+  timesketch_cli_debug: bool = False
+  timesketch_cli_extra_args: list[str] = field(default_factory=list)
+
+  @property
+  def headers(self) -> Dict[str, str]:
+    return {
+        "Authorization": f"Bearer {self.timesketch_token}",
+        "Content-Type": "application/json",
+    }
+
+
+def _parse_bool(value: Optional[str], default: bool = False) -> bool:
+  if value is None:
+    return default
+  return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _strip_quotes(value: str) -> str:
+  value = value.strip()
+  if len(value) >= 2 and value[0] == value[-1] and value.startswith(("'", '"')):
+    return value[1:-1]
+  return value
+
+
+def _load_file(path: Path) -> Dict[str, str]:
+  values: Dict[str, str] = {}
+  if not path.exists():
+    return values
+  for raw_line in path.read_text().splitlines():
+    line = raw_line.strip()
+    if not line or line.startswith("#"):
+      continue
+    if "=" not in line:
+      continue
+    key, val = line.split("=", 1)
+    values[key.strip()] = _strip_quotes(val)
+  return values
+
+
+def _parse_int(value: Optional[str]) -> Optional[int]:
+  if value is None or value == "":
+    return None
+  return int(value)
+
+
+def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
+  """Load configuration from .timesketch_env (if present) and env vars."""
+  env_path = Path(env_file or os.environ.get("TS_ENV_FILE", ENV_FILE_DEFAULT))
+  file_values = _load_file(env_path)
+
+  def get(key: str, default: Optional[str] = None) -> Optional[str]:
+    return os.environ.get(key, file_values.get(key, default))
+
+  data_root = Path(get("TS_DATA_ROOT", "/mnt/timesketch_data"))
+  temp_root = Path(get("TS_TEMP_ROOT", "/tmp/plaso"))
+  windows_watch = Path(get("TS_WINDOWS_WATCH_DIR", str(data_root / "windows_1_zip")))
+  linux_watch = Path(get("TS_LINUX_WATCH_DIR", str(data_root / "linux_1_zip")))
+  legacy_tag = _optional_path(get("TS_TAG_FILE"))
+  windows_tag = _optional_path(get("TS_WINDOWS_TAG_FILE")) or legacy_tag
+  linux_tag = _optional_path(get("TS_LINUX_TAG_FILE"))
+  exclude_raw = get("TS_ZIP_EXCLUDES", "")
+  exclude_patterns = [item.strip() for item in exclude_raw.split(",") if item.strip()]
+
+  timesketch_url = get("TS_TIMESKETCH_URL", "timesketch.local") or "timesketch.local"
+  if "://" not in timesketch_url:
+    timesketch_url = f"https://{timesketch_url}"
+
+  default_sketch_id = _parse_int(get("TS_DEFAULT_SKETCH_ID"))
+  hayabusa_sketch_id = _parse_int(get("TS_HAYABUSA_SKETCH_ID"))
+  extra_cli_args = shlex.split(get("TS_TIMESKETCH_CLI_EXTRA_ARGS", "") or "")
+
+  return ProcessingEnv(
+      timesketch_url=timesketch_url,
+      timesketch_token=get("TS_TIMESKETCH_TOKEN", ""),
+      timesketch_username=get("TS_TIMESKETCH_USERNAME"),
+      timesketch_password=get("TS_TIMESKETCH_PASSWORD"),
+      timesketch_auth_mode=get("TS_TIMESKETCH_AUTH_MODE", "http-basic"),
+      timesketch_client_id=get("TS_TIMESKETCH_CLIENT_ID"),
+      timesketch_client_secret=get("TS_TIMESKETCH_CLIENT_SECRET"),
+      default_sketch_id=default_sketch_id,
+      data_root=data_root,
+      temp_root=temp_root,
+      windows_watch_dir=windows_watch,
+      linux_watch_dir=linux_watch,
+      converter_script=_optional_path(get("TS_CONVERTER_SCRIPT")) or DEFAULT_CONVERTER_SCRIPT,
+      ize_password=get("TS_IZE_PASSWORD"),
+      log2timeline_image=get("TS_LOG2TIMELINE_IMAGE", "log2timeline/plaso:20240826"),
+      hayabusa_path=_optional_path(get("TS_HAYABUSA_ZIP")),
+      hayabusa_rules=_optional_path(get("TS_HAYABUSA_RULES")),
+      ptt_root=_optional_path(get("TS_PTT_ROOT")),
+      mftecmd_path=get("TS_MFTECMD_PATH"),
+      tag_file_windows=windows_tag,
+      tag_file_linux=linux_tag,
+      tagging_windows_enabled=_parse_bool(get("TS_WINDOWS_TAGGING_ENABLED"), True),
+      tagging_linux_enabled=_parse_bool(get("TS_LINUX_TAGGING_ENABLED"), True),
+      skip_velociraptor=_parse_bool(get("TS_SKIP_VELOCIRAPTOR"), False),
+      verify_ssl=_parse_bool(get("TS_TIMESKETCH_VERIFY_SSL"), True),
+      windows_bucket=get("TS_WINDOWS_BUCKET"),
+      windows_prefix=get("TS_WINDOWS_PREFIX"),
+      linux_bucket=get("TS_LINUX_BUCKET"),
+      linux_prefix=get("TS_LINUX_PREFIX"),
+      l2t_timezone=get("TS_L2T_TIMEZONE", "UTC"),
+      l2t_status_view=get("TS_L2T_STATUS_VIEW", "linear"),
+      l2t_logfile=_optional_path(get("TS_L2T_LOGFILE")),
+      l2t_filter_file=_optional_path(get("TS_L2T_FILTER_FILE")),
+      windows_filter_file=_optional_path(get("TS_WINDOWS_FILTER_FILE")),
+      linux_filter_file=_optional_path(get("TS_LINUX_FILTER_FILE")),
+      windows_parser_filter=get("TS_WINDOWS_PARSER_FILTER"),
+      linux_parser_filter=get("TS_LINUX_PARSER_FILTER"),
+      zip_exclude_patterns=exclude_patterns,
+      windows_skip_hayabusa=_parse_bool(get("TS_WINDOWS_SKIP_HAYABUSA"), False),
+      windows_skip_mftecmd=_parse_bool(get("TS_WINDOWS_SKIP_MFTECMD"), False),
+      windows_skip_plaso=_parse_bool(get("TS_WINDOWS_SKIP_PLASO"), False),
+      zip_password_file=_optional_path(get("TS_ZIP_PASSWORD_FILE")),
+      hayabusa_sketch_id=hayabusa_sketch_id,
+      timesketch_cli=get("TS_TIMESKETCH_CLI", "timesketch_importer"),
+      timesketch_cli_quick=_parse_bool(get("TS_TIMESKETCH_CLI_QUICK"), True),
+      timesketch_cli_debug=_parse_bool(get("TS_TIMESKETCH_CLI_DEBUG"), False),
+      timesketch_cli_extra_args=extra_cli_args,
+  )
+
+
+def _optional_path(value: Optional[str]) -> Optional[Path]:
+  if value:
+    return Path(value).expanduser()
+  return None
+
