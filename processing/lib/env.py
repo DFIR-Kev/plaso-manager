@@ -19,7 +19,6 @@ class ProcessingEnv:
 
   timesketch_url: str
   timesketch_token: str
-  default_sketch_id: Optional[int]
   data_root: Path
   temp_root: Path
   windows_watch_dir: Path
@@ -41,6 +40,10 @@ class ProcessingEnv:
   windows_prefix: Optional[str]
   linux_bucket: Optional[str]
   linux_prefix: Optional[str]
+  windows_sketch_id: Optional[int]
+  linux_sketch_id: Optional[int]
+  macos_sketch_id: Optional[int]
+  other_sketch_id: Optional[int]
   l2t_timezone: str
   l2t_status_view: Optional[str]
   l2t_logfile: Optional[Path]
@@ -75,6 +78,7 @@ class ProcessingEnv:
   opensearch_ca_certs: Optional[Path] = None
   opensearch_flush_interval: Optional[int] = None
   opensearch_timeout: Optional[int] = None
+  jsonl_export_only: bool = False
 
   @property
   def headers(self) -> Dict[str, str]:
@@ -118,6 +122,13 @@ def _parse_int(value: Optional[str]) -> Optional[int]:
   return int(value)
 
 
+def _coalesce(*values: Optional[int]) -> Optional[int]:
+  for value in values:
+    if value is not None:
+      return value
+  return None
+
+
 def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
   """Load configuration from .timesketch_env (if present) and env vars."""
   env_path = Path(env_file or os.environ.get("TS_ENV_FILE", ENV_FILE_DEFAULT))
@@ -140,7 +151,11 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
   if "://" not in timesketch_url:
     timesketch_url = f"https://{timesketch_url}"
 
-  default_sketch_id = _parse_int(get("TS_DEFAULT_SKETCH_ID"))
+  legacy_default_sketch_id = _parse_int(get("TS_DEFAULT_SKETCH_ID"))
+  windows_sketch_id = _coalesce(_parse_int(get("TS_WINDOWS_SKETCH_ID")), legacy_default_sketch_id)
+  linux_sketch_id = _coalesce(_parse_int(get("TS_LINUX_SKETCH_ID")), legacy_default_sketch_id)
+  macos_sketch_id = _coalesce(_parse_int(get("TS_MACOS_SKETCH_ID")), legacy_default_sketch_id)
+  other_sketch_id = _coalesce(_parse_int(get("TS_OTHER_SKETCH_ID")), legacy_default_sketch_id)
   hayabusa_sketch_id = _parse_int(get("TS_HAYABUSA_SKETCH_ID"))
   extra_cli_args = shlex.split(get("TS_TIMESKETCH_CLI_EXTRA_ARGS", "") or "")
 
@@ -152,7 +167,6 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       timesketch_auth_mode=get("TS_TIMESKETCH_AUTH_MODE", "http-basic"),
       timesketch_client_id=get("TS_TIMESKETCH_CLIENT_ID"),
       timesketch_client_secret=get("TS_TIMESKETCH_CLIENT_SECRET"),
-      default_sketch_id=default_sketch_id,
       data_root=data_root,
       temp_root=temp_root,
       windows_watch_dir=windows_watch,
@@ -174,6 +188,10 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       windows_prefix=get("TS_WINDOWS_PREFIX"),
       linux_bucket=get("TS_LINUX_BUCKET"),
       linux_prefix=get("TS_LINUX_PREFIX"),
+      windows_sketch_id=windows_sketch_id,
+      linux_sketch_id=linux_sketch_id,
+      macos_sketch_id=macos_sketch_id,
+      other_sketch_id=other_sketch_id,
       l2t_timezone=get("TS_L2T_TIMEZONE", "UTC"),
       l2t_status_view=get("TS_L2T_STATUS_VIEW", "linear"),
       l2t_logfile=_optional_path(get("TS_L2T_LOGFILE")),
@@ -203,6 +221,7 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       opensearch_ca_certs=_optional_path(get("TS_OPENSEARCH_CA_CERTS")),
       opensearch_flush_interval=_parse_int(get("TS_OPENSEARCH_FLUSH_INTERVAL")),
       opensearch_timeout=_parse_int(get("TS_OPENSEARCH_TIMEOUT")),
+      jsonl_export_only=_parse_bool(get("TS_JSONL_EXPORT_ONLY"), False),
   )
 
 

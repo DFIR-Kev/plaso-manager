@@ -29,7 +29,7 @@ class TimesketchUploader:
       timeline_name: Optional[str] = None,
       description: Optional[str] = None,
   ) -> None:
-    sketch = sketch_id or self._require_sketch_id()
+    sketch = self._require_sketch_id(sketch_id)
     name = timeline_name or file_path.stem
 
     cmd = [self.cli_path]
@@ -63,10 +63,21 @@ class TimesketchUploader:
           f"timesketch_importer failed (exit={exc.returncode}). See terminal output."
       ) from exc
 
-  def _require_sketch_id(self) -> int:
-    if not self.env.default_sketch_id:
-      raise ValueError("TS_DEFAULT_SKETCH_ID is not set.")
-    return self.env.default_sketch_id
+  def _require_sketch_id(self, preferred: Optional[int]) -> int:
+    candidates = (
+        preferred,
+        self.env.windows_sketch_id,
+        self.env.linux_sketch_id,
+        self.env.macos_sketch_id,
+        self.env.other_sketch_id,
+    )
+    for candidate in candidates:
+      if candidate:
+        return candidate
+    raise ValueError(
+        "Specify --sketch-id or set one of TS_WINDOWS_SKETCH_ID, TS_LINUX_SKETCH_ID, "
+        "TS_MACOS_SKETCH_ID, or TS_OTHER_SKETCH_ID."
+    )
 
   @staticmethod
   def _resolve_cli(candidate: str) -> str:
