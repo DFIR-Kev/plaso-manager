@@ -91,16 +91,20 @@ def append_done(log_path: Path, entry: str) -> None:
         handle.write(f"{entry}\n")
 
 
+def _is_supported_source(path: Path) -> bool:
+    return path.suffix == ".jsonl" or path.name.endswith(".jsonl.gz")
+
+
 def iter_sources(path: Path) -> Iterator[Path]:
     if path.is_file():
-        if path.suffix == ".gz":
+        if _is_supported_source(path):
             yield path
         else:
-            logging.warning("Skipping %s (not a .gz file)", path)
+            logging.warning("Skipping %s (not a .jsonl/.jsonl.gz file)", path)
         return
 
-    for candidate in sorted(path.rglob("*.gz")):
-        if candidate.is_file():
+    for candidate in sorted(path.rglob("*")):
+        if candidate.is_file() and _is_supported_source(candidate):
             yield candidate
 
 
@@ -142,9 +146,12 @@ def process_file(
     mutated = 0
     destination.parent.mkdir(parents=True, exist_ok=True)
 
-    with gzip.open(
-        source, "rt", encoding="utf-8", errors="replace"
-    ) as reader, destination.open("w", encoding="utf-8") as writer:
+    reader_ctx = (
+        gzip.open(source, "rt", encoding="utf-8", errors="replace")
+        if source.suffix == ".gz"
+        else source.open("r", encoding="utf-8", errors="replace")
+    )
+    with reader_ctx as reader, destination.open("w", encoding="utf-8") as writer:
         for line in reader:
             if not line.strip():
                 writer.write(line)
@@ -177,7 +184,7 @@ def main() -> None:
 
     sources = list(iter_sources(args.source))
     if not sources:
-        logging.error("No .gz files found under %s", args.source)
+        logging.error("No .jsonl/.jsonl.gz files found under %s", args.source)
         raise SystemExit(1)
 
     for source_file in sources:
