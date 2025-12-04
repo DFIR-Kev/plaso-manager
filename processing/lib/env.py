@@ -10,7 +10,18 @@ import shlex
 ENV_FILE_DEFAULT = ".timesketch_env"
 PROCESSING_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = PROCESSING_DIR.parent
-DEFAULT_CONVERTER_SCRIPT = PROJECT_ROOT / "tools" / "convert_plaso_timestamps.py"
+
+
+def _get_default_converter_script() -> Path:
+  """Resolve converter script path at runtime, checking processing/tools/ first."""
+  candidate1 = PROCESSING_DIR / "tools" / "convert_plaso_timestamps.py"
+  if candidate1.exists():
+    return candidate1
+  candidate2 = PROJECT_ROOT / "tools" / "convert_plaso_timestamps.py"
+  if candidate2.exists():
+    return candidate2
+  # Fallback to processing/tools/ even if it doesn't exist (will error later with clearer message)
+  return candidate1
 
 
 @dataclass
@@ -132,6 +143,13 @@ def _coalesce(*values: Optional[int]) -> Optional[int]:
 def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
   """Load configuration from .timesketch_env (if present) and env vars."""
   env_path = Path(env_file or os.environ.get("TS_ENV_FILE", ENV_FILE_DEFAULT))
+  # Resolve relative paths against the repository root so relative entries in
+  # .timesketch_env work no matter where the CLI is invoked from.
+  if not env_path.is_absolute():
+    env_path = (PROJECT_ROOT / env_path).resolve()
+  else:
+    env_path = env_path.resolve()
+  config_dir = env_path.parent
   file_values = _load_file(env_path)
 
   def get(key: str, default: Optional[str] = None) -> Optional[str]:
@@ -171,7 +189,7 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       temp_root=temp_root,
       windows_watch_dir=windows_watch,
       linux_watch_dir=linux_watch,
-      converter_script=_optional_path(get("TS_CONVERTER_SCRIPT")) or DEFAULT_CONVERTER_SCRIPT,
+      converter_script=_resolve_path(get("TS_CONVERTER_SCRIPT"), config_dir) or _get_default_converter_script(),
       ize_password=get("TS_IZE_PASSWORD"),
       log2timeline_image=get("TS_LOG2TIMELINE_IMAGE", "log2timeline/plaso:20250918"),
       hayabusa_path=_optional_path(get("TS_HAYABUSA_ZIP")),
@@ -229,4 +247,15 @@ def _optional_path(value: Optional[str]) -> Optional[Path]:
   if value:
     return Path(value).expanduser()
   return None
+
+
+def _resolve_path(value: Optional[str], base_dir: Optional[Path] = None) -> Optional[Path]:
+  """Resolve a path string, handling relative paths relative to base_dir."""
+  if not value:
+    return None
+  path = Path(value).expanduser()
+  if path.is_absolute():
+    return path
+  base = base_dir or PROJECT_ROOT
+  return (base / path).resolve()
 
