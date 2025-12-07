@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 
 import boto3
 from botocore.exceptions import ClientError
+import os
 
 
 @dataclass
@@ -26,12 +27,19 @@ class S3Watcher:
       prefix: str,
       state_file: Path,
       client=None,
+      show_progress: Optional[bool] = None,
   ) -> None:
     self.bucket = bucket
     self.prefix = prefix.lstrip("/")
     self.state_file = state_file
     self.state: Dict[str, Dict[str, str]] = {}
     self.client = client or boto3.client("s3")
+    # Allow progress output via env TS_S3_SHOW_PROGRESS=1
+    self.show_progress = (
+        show_progress
+        if show_progress is not None
+        else os.getenv("TS_S3_SHOW_PROGRESS", "").lower() in {"1", "true", "yes", "on"}
+    )
     self.state_file.parent.mkdir(parents=True, exist_ok=True)
     self._load_state()
 
@@ -90,6 +98,9 @@ class S3Watcher:
         continue
       dest_path = destination_root / rel_key
       dest_path.parent.mkdir(parents=True, exist_ok=True)
+      if self.show_progress:
+        size_mb = s3_obj.size / (1024 * 1024)
+        print(f"[*] Downloading {s3_obj.key} ({size_mb:.2f} MB) -> {dest_path}")
       try:
         self.client.download_file(self.bucket, s3_obj.key, str(dest_path))
       except ClientError as exc:  # pragma: no cover - network failure
@@ -97,6 +108,8 @@ class S3Watcher:
         continue
       downloaded.append(dest_path)
       self.mark_processed(s3_obj)
+      if self.show_progress:
+        print(f"[✓] Downloaded {s3_obj.key}")
     return downloaded
 
   def reset(self, key: Optional[str] = None) -> None:

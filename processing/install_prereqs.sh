@@ -32,14 +32,39 @@ APT_PACKAGES=(
   p7zip-rar
   fuse-zip
   fuse3
-  mount-zip
   libarchive-tools
+  tmux
+  cifs-utils
+  keyutils
+  sleuthkit
+  parallel
+  zip
   git
   python3
   python3-pip
   python3-venv
   mono-complete
   jq
+  # Build dependencies for mount-zip
+  libboost-container-dev
+  libicu-dev
+  libfuse3-dev
+  libzip-dev
+  g++
+  pkg-config
+  make
+  pandoc
+  autoconf
+  automake
+  libtool
+  libssl-dev
+  libewf-dev
+  libxml2-dev
+  libre2-dev
+  util-linux-extra
+  flex
+  bison
+  build-essential
 )
 
 echo "[*] Updating apt cache..."
@@ -54,6 +79,65 @@ fi
 if ! grep -q "^user_allow_other" /etc/fuse.conf; then
   echo "user_allow_other" >> /etc/fuse.conf
   echo "[*] Enabled user_allow_other in /etc/fuse.conf."
+fi
+
+# Build mount-zip from source (required for IZE archive mounting).
+MOUNT_ZIP_ROOT="/opt/mount-zip"
+MOUNT_ZIP_REPO="https://github.com/google/mount-zip.git"
+if ! command -v mount-zip >/dev/null 2>&1; then
+  echo "[*] Building mount-zip from source..."
+  if [[ ! -d "${MOUNT_ZIP_ROOT}/.git" ]]; then
+    rm -rf "${MOUNT_ZIP_ROOT}"
+    git clone "${MOUNT_ZIP_REPO}" "${MOUNT_ZIP_ROOT}"
+  else
+    git -C "${MOUNT_ZIP_ROOT}" pull --ff-only
+  fi
+  cd "${MOUNT_ZIP_ROOT}"
+  make clean 2>/dev/null || true
+  make
+  make install
+  cd - >/dev/null
+  echo "[*] mount-zip built and installed."
+else
+  echo "[*] mount-zip already available in PATH."
+fi
+
+# Ensure statx is available (using tclahr/statx utility)
+if ! command -v statx >/dev/null 2>&1; then
+  echo "[!] statx not found; building from https://github.com/tclahr/statx ..."
+  STATX_SRC="/tmp/statx-src"
+  rm -rf "${STATX_SRC}"
+  git clone https://github.com/tclahr/statx "${STATX_SRC}"
+  if gcc -O2 -o /usr/local/bin/statx "${STATX_SRC}/statx.c"; then
+    chmod 0755 /usr/local/bin/statx
+    echo "[*] statx built and installed."
+  else
+    echo "[!] statx build failed; please check gcc/toolchain availability."
+  fi
+  rm -rf "${STATX_SRC}"
+  if command -v statx >/dev/null 2>&1; then
+    echo "[*] statx available at $(command -v statx)"
+  else
+    echo "[!] statx still not found after build; please check build logs."
+  fi
+fi
+
+# Build bulk_extractor from source (not packaged on Ubuntu 24.04).
+BULK_ROOT="/opt/bulk_extractor"
+BULK_REPO="https://github.com/simsong/bulk_extractor.git"
+if ! command -v bulk_extractor >/dev/null 2>&1; then
+  echo "[*] Building bulk_extractor from source (this may take a while)..."
+  rm -rf "${BULK_ROOT}"
+  git clone --recurse-submodules "${BULK_REPO}" "${BULK_ROOT}"
+  pushd "${BULK_ROOT}" >/dev/null
+  ./bootstrap.sh
+  ./configure
+  make -j"$(nproc)"
+  make install
+  popd >/dev/null
+  echo "[*] bulk_extractor built and installed."
+else
+  echo "[*] bulk_extractor already available in PATH."
 fi
 
 # Install .NET 9 runtime for the processing user (per SANS EZ Tools guide).
@@ -107,10 +191,18 @@ else
   echo "[!] Could not detect a non-root user to add to the docker group. Run 'usermod -aG docker <user>'."
 fi
 
-PLASO_IMAGE="log2timeline/plaso:20250918"
-echo "[*] Pulling log2timeline ${PLASO_IMAGE##*:} Docker image..."
-docker pull "${PLASO_IMAGE}"
+PLASO_IMAGES=(
+  "log2timeline/plaso:20240826"
+  "log2timeline/plaso:20250918"
+)
+echo "[*] Pulling log2timeline Docker images..."
+for PLASO_IMAGE in "${PLASO_IMAGES[@]}"; do
+  echo "[*] Pulling ${PLASO_IMAGE##*:}..."
+  docker pull "${PLASO_IMAGE}"
+done
 
+# Use the newer image for extracting tag files (default for wrapper script)
+PLASO_IMAGE="log2timeline/plaso:20250918"
 TAG_DIR="/opt/plaso/data"
 mkdir -p "${TAG_DIR}"
 TAG_CONTAINER=$(docker create "${PLASO_IMAGE}" /bin/true 2>/dev/null) || TAG_CONTAINER=""
@@ -144,34 +236,52 @@ if [[ -n "${TAG_CONTAINER}" ]]; then
   copy_tag_file "tag_windows.txt"
   copy_tag_file "tag_linux.txt"
   copy_mapping_file() {
-    local dest="/etc/timesketch/plaso.mappings"
-    if [[ -f "${dest}" ]]; then
-      echo "[*] Reusing existing ${dest}."
-      return
+    local dest_dir="/etc/timesketch"
+    local src_plaso="${REPO_ROOT}/processing/plaso.mappings"
+    local src_opensearch="${REPO_ROOT}/processing/opensearch.mappings"
+    mkdir -p "${dest_dir}"
+
+    if [[ -f "${src_plaso}" && -s "${src_plaso}" ]]; then
+      cp "${src_plaso}" "${dest_dir}/plaso.mappings"
+      chmod 0644 "${dest_dir}/plaso.mappings"
+      echo "[*] Installed plaso.mappings from repository to ${dest_dir}/plaso.mappings"
+    else
+      echo "[!] Repository plaso.mappings not found or empty at ${src_plaso}; please provide it."
     fi
-    local copied="false"
-    for candidate in \
-      "/etc/timesketch/plaso.mappings" \
-      "/usr/share/plaso/data/plaso.mappings" \
-      "/usr/local/lib/python3.12/dist-packages/plaso/data/plaso.mappings" \
-      "/usr/lib/python3/dist-packages/plaso/data/plaso.mappings"
-    do
-      if docker cp "${TAG_CONTAINER}:${candidate}" "${dest}" >/dev/null 2>&1; then
-        chmod 0644 "${dest}"
-        echo "[*] Cached OpenSearch mappings file to ${dest}"
-        copied="true"
-        break
-      fi
-    done
-    if [[ "${copied}" != "true" ]]; then
-      echo "[!] Unable to cache plaso.mappings from ${PLASO_IMAGE}; please place it at ${dest} manually."
-      rm -f "${dest}"
+
+    if [[ -f "${src_opensearch}" && -s "${src_opensearch}" ]]; then
+      cp "${src_opensearch}" "${dest_dir}/opensearch.mappings"
+      chmod 0644 "${dest_dir}/opensearch.mappings"
+      echo "[*] Installed opensearch.mappings from repository to ${dest_dir}/opensearch.mappings"
+    else
+      echo "[!] Repository opensearch.mappings not found or empty at ${src_opensearch}; please provide it."
     fi
   }
   copy_mapping_file
   docker rm "${TAG_CONTAINER}" >/dev/null 2>&1 || true
 else
   echo "[!] Failed to cache Plaso tag files; docker create ${PLASO_IMAGE} did not succeed."
+  # Still try to get the mappings file using docker run
+  echo "[*] Attempting to extract plaso.mappings using docker run..."
+  local dest="/etc/timesketch/plaso.mappings"
+  mkdir -p "$(dirname "${dest}")"
+  local copied="false"
+  for candidate in \
+    "/etc/timesketch/plaso.mappings" \
+    "/usr/share/plaso/data/plaso.mappings" \
+    "/usr/local/lib/python3.12/dist-packages/plaso/data/plaso.mappings" \
+    "/usr/lib/python3/dist-packages/plaso/data/plaso.mappings"
+  do
+    if docker run --rm "${PLASO_IMAGE}" cat "${candidate}" > "${dest}" 2>/dev/null && [[ -s "${dest}" ]]; then
+      chmod 0644 "${dest}"
+      echo "[*] Cached OpenSearch mappings file to ${dest} (from ${candidate})"
+      copied="true"
+      break
+    fi
+  done
+  if [[ "${copied}" != "true" ]]; then
+    echo "[!] Unable to extract plaso.mappings from ${PLASO_IMAGE}; please place it at ${dest} manually."
+  fi
 fi
 
 HAYABUSA_VERSION="3.7.0"
@@ -279,14 +389,55 @@ chmod 644 "${PROFILE_SNIPPET}"
 echo "[*] PATH additions written to ${PROFILE_SNIPPET}."
 
 # Install FUSE helper scripts and sudoers rule.
+# These scripts use systemd-run to create transient bind mounts for mount-zip FUSE mounts,
+# allowing non-root users to access FUSE-mounted IZE archives within Docker containers.
+if ! command -v systemd-run >/dev/null 2>&1; then
+  echo "[!] systemd-run not found; fuse bind helpers require systemd." >&2
+  exit 1
+fi
+
+echo "[*] Installing FUSE bind/unbind helper scripts..."
 install -m 0755 "${SCRIPT_DIR}/tools/fuse_bind.sh" /usr/local/bin/fuse-bind
 install -m 0755 "${SCRIPT_DIR}/tools/fuse_unbind.sh" /usr/local/bin/fuse-unbind
+
+# Verify scripts are executable and show usage when called incorrectly
+if [[ ! -x /usr/local/bin/fuse-bind ]]; then
+  echo "[!] fuse-bind is not executable." >&2
+  exit 1
+fi
+if [[ ! -x /usr/local/bin/fuse-unbind ]]; then
+  echo "[!] fuse-unbind is not executable." >&2
+  exit 1
+fi
+
+# Test that scripts output usage when called without arguments
+FUSE_BIND_OUTPUT=$(/usr/local/bin/fuse-bind 2>&1 || true)
+if ! echo "${FUSE_BIND_OUTPUT}" | grep -qi "usage"; then
+  echo "[!] fuse-bind script verification failed (expected usage message)." >&2
+  echo "    Output: ${FUSE_BIND_OUTPUT}" >&2
+  exit 1
+fi
+
+FUSE_UNBIND_OUTPUT=$(/usr/local/bin/fuse-unbind 2>&1 || true)
+if ! echo "${FUSE_UNBIND_OUTPUT}" | grep -qi "usage"; then
+  echo "[!] fuse-unbind script verification failed (expected usage message)." >&2
+  echo "    Output: ${FUSE_UNBIND_OUTPUT}" >&2
+  exit 1
+fi
+echo "[*] FUSE helper scripts verified."
+
 if [[ -n "${PROCESS_USER}" && "${PROCESS_USER}" != "root" ]]; then
   cat > /etc/sudoers.d/timesketch-processing-fuse <<EOF
+# Allow ${PROCESS_USER} to run fuse-bind and fuse-unbind without password
+# These scripts create transient systemd units for bind mounts of FUSE filesystems
 ${PROCESS_USER} ALL=(root) NOPASSWD: /usr/local/bin/fuse-bind, /usr/local/bin/fuse-unbind
 EOF
   chmod 440 /etc/sudoers.d/timesketch-processing-fuse
-  echo "[*] Added sudoers entry for ${PROCESS_USER} to run fuse helpers."
+  echo "[*] Added sudoers entry for ${PROCESS_USER} to run fuse helpers without password."
+  echo "[*] FUSE helpers: fuse-bind <source> <target> | fuse-unbind <target>"
+else
+  echo "[!] Could not detect a non-root user; fuse helpers require sudo access."
+  echo "[!] Run 'visudo' and add: <user> ALL=(root) NOPASSWD: /usr/local/bin/fuse-bind, /usr/local/bin/fuse-unbind"
 fi
 
 # Provision ~/.zip_pass if the password is available.

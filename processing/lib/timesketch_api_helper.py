@@ -196,6 +196,7 @@ class TimesketchApiHelper:
 
   def _ensure_client(self):
     if self._client is None:
+      # Avoid invoking auth reset helper to prevent interactive prompts; rely on existing token/rc.
       self._client = self._call_with_retry(self._new_client)
     return self._client
 
@@ -212,45 +213,16 @@ class TimesketchApiHelper:
         if attempts > 1 or not self._should_reset_auth(exc):
           raise
         LOGGER.warning(
-            "Timesketch API error detected (%s); attempting auth reset before retry.",
+            "Timesketch API error detected (%s); not running auth reset helper to avoid prompts.",
             exc,
         )
-        self._reset_auth()
+        raise
 
   def _should_reset_auth(self, exc: Exception) -> bool:
     message = str(exc)
     return any(token in message for token in AUTH_FAILURE_STRINGS)
 
   def _reset_auth(self) -> None:
-    username = (self.env.timesketch_username or "").strip()
-    if not username:
-      raise ValueError(
-          "TS_TIMESKETCH_USERNAME must be set to auto-reset Timesketch authentication."
-      )
-    password = (self.env.timesketch_password or "").strip()
-    if not password:
-      raise ValueError(
-          "TS_TIMESKETCH_PASSWORD must be set to auto-reset Timesketch authentication."
-      )
-    if not RESET_SCRIPT.exists():
-      raise FileNotFoundError(f"Timesketch auth reset script not found at {RESET_SCRIPT}")
-
-    env = os.environ.copy()
-    env[RESET_PASSWORD_ENV] = password
-    cmd = [
-        sys.executable,
-        str(RESET_SCRIPT),
-        "--host-uri",
-        self.env.timesketch_url,
-        "--username",
-        username,
-        "--password-env-var",
-        RESET_PASSWORD_ENV,
-    ]
-    if self.env.verify_ssl:
-      cmd.append("--verify")
-
-    LOGGER.info("Running Timesketch auth reset helper: %s", " ".join(cmd))
-    subprocess.run(cmd, check=True, env=env)
-    self._client = None
+    # Disabled to avoid interactive prompts; rely on existing token/config.
+    raise RuntimeError("Timesketch auth reset helper disabled in this pipeline to avoid prompts.")
 
