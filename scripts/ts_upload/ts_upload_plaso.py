@@ -1,24 +1,38 @@
 from __future__ import annotations
 
+# 10.19.160.54    dal1fr-timesketch0  (Node IP)
+# 10.19.160.64    dal1fr-timesketch1  (Node IP)
+# 10.42.1.7       dal1fr-timesketch1  (opensearch pod IP)
+# 10.19.160.63    dal1fr-timesketch2  (Node IP)
+# 10.42.2.102     dal1fr-timesketch2  (opensearch pod IP)
+
 # Required environment (can be set in .timesketch_env or exported in shell):
 #   export TS_TIMESKETCH_URL="https://timesketch.10.19.160.54.sslip.io"
 #   export TS_TIMESKETCH_USERNAME="timesketch"
-#   export TS_TIMESKETCH_PASSWORD="***"            # or TS_TIMESKETCH_TOKEN
-#   export TS_TIMESKETCH_AUTH_MODE="userpass"      # or token
-#   export TS_WINDOWS_SKETCH_ID="<TARGET_SKETCH_ID>"  # or TS_OTHER_SKETCH_ID; this script uploads to one sketch per run
-#   export TS_OPENSEARCH_HOST="10.19.160.54"
+#   export TS_TIMESKETCH_PASSWORD="***"  # or TS_TIMESKETCH_TOKEN
+#   export TS_TIMESKETCH_AUTH_MODE="userpass"         # or token
+#   export TS_WINDOWS_SKETCH_ID="12"                  # or TS_OTHER_SKETCH_ID="13"; this script uploads to one sketch per run
+#   export TS_OPENSEARCH_HOST="10.42.2.102"           # reachable OS host (pod IP, forwarded host, etc.)
 #   export TS_OPENSEARCH_PORT="9200"
 #   export TS_OPENSEARCH_MAPPINGS="scripts/ts_upload/opensearch.mappings"
 # Optional:
 #   export TS_OPENSEARCH_USE_SSL="false"
 #   export TS_OPENSEARCH_VERIFY_CERTS="false"
-#   export TS_L2T_STATUS_VIEW="none"
+#   export TS_OPENSEARCH_TIMEOUT="60"
+#   export TS_OPENSEARCH_FLUSH_INTERVAL="5000"
+#   export TS_L2T_STATUS_VIEW="linear"
 #   export TS_L2T_LOGFILE="/tmp/plaso/log2timeline.log"
+# Port-forward overrides (if set, these take priority):
+#   export TS_OPENSEARCH_PF_PORT="19200"             # uses 127.0.0.1:PF_PORT as primary
+#   export TS_OPENSEARCH_FALLBACK_HOST="10.42.2.102" # fallback if PF endpoint fails
+#   export TS_OPENSEARCH_FALLBACK_PORT="9200"
 #
 # Usage:
 #   python scripts/ts_upload/ts_upload_plaso.py --sketch-id 7 --file /path/to/file.plaso
 #   python scripts/ts_upload/ts_upload_plaso.py --sketch-id 7 --dir /path/to/dir --recursive
 #   python scripts/ts_upload/ts_upload_plaso.py --dry-run --file /path/to/file.plaso
+#   # With port-forward primary and fallback to cluster IP:
+#   python scripts/ts_upload/ts_upload_plaso.py --pf-port 19200 --pf-fallback-host 10.42.1.7 --pf-fallback-port 9200 --dir /path/to/plaso_dir
 
 import argparse
 import csv
@@ -86,6 +100,24 @@ def parse_args() -> argparse.Namespace:
       default=None,
       help="Override psort status view (default: env value or none).",
   )
+  parser.add_argument(
+      "--pf-port",
+      type=int,
+      default=None,
+      help="Port-forwarded OpenSearch port (uses 127.0.0.1:<pf-port> as primary).",
+  )
+  parser.add_argument(
+      "--pf-fallback-host",
+      type=str,
+      default=None,
+      help="Fallback OpenSearch host if port-forward primary fails (defaults to env host).",
+  )
+  parser.add_argument(
+      "--pf-fallback-port",
+      type=int,
+      default=None,
+      help="Fallback OpenSearch port if port-forward primary fails (defaults to env port).",
+  )
   return parser.parse_args()
 
 
@@ -124,6 +156,9 @@ def run_psort_opensearch(
     env: ProcessingEnv,
     runner: CommandRunner,
     registration: TimelineRegistration,
+    *,
+    host: str,
+    port: int,
     status_view_override: Optional[str] = None,
 ) -> None:
   """Run psort in opensearch_ts mode for the given registration."""
@@ -132,9 +167,9 @@ def run_psort_opensearch(
       "opensearch_ts",
       str(storage),
       "--server",
-      env.opensearch_host,
+      host,
       "--port",
-      str(env.opensearch_port),
+      str(port),
       "--index_name",
       registration.index_name,
       "--timeline_identifier",
@@ -167,6 +202,11 @@ def upload_file(
     sketch_id: int,
     status_view_override: Optional[str],
     dry_run: bool,
+    *,
+    primary_host: str,
+    primary_port: int,
+    fallback_host: str,
+    fallback_port: int,
 ) -> Tuple[bool, str]:
   """Upload a single .plaso storage file; returns (ok, message)."""
   name = timeline_name_from_path(storage)
@@ -184,11 +224,32 @@ def upload_file(
         env=env,
         runner=runner,
         registration=registration,
+        host=primary_host,
+        port=primary_port,
         status_view_override=status_view_override,
     )
     helper.mark_index_ready(registration.searchindex_id)
     return True, f"Uploaded {storage} to sketch {sketch_id} as {name}"
   except Exception as exc:  # pragma: no cover - defensive
+    # Retry once with fallback if different from primary
+    if (fallback_host, fallback_port) != (primary_host, primary_port):
+      try:
+        run_psort_opensearch(
+            storage=storage,
+            env=env,
+            runner=runner,
+            registration=registration,
+            host=fallback_host,
+            port=fallback_port,
+            status_view_override=status_view_override,
+        )
+        helper.mark_index_ready(registration.searchindex_id)
+        return True, (
+            f"Uploaded {storage} to sketch {sketch_id} as {name} "
+            f"(fallback {fallback_host}:{fallback_port})"
+        )
+      except Exception as exc2:  # pragma: no cover - defensive
+        return False, f"Failed {storage} after fallback: {exc2}"
     return False, f"Failed {storage}: {exc}"
 
 
@@ -219,7 +280,11 @@ def main() -> int:
   api_helper: Optional[TimesketchApiHelper] = None
   if not args.dry_run:
     api_helper = TimesketchApiHelper(env)
-    api_helper.refresh_auth()
+
+  primary_host = "127.0.0.1" if args.pf_port else env.opensearch_host
+  primary_port = args.pf_port or env.opensearch_port
+  fallback_host = args.pf_fallback_host or env.opensearch_host
+  fallback_port = args.pf_fallback_port or env.opensearch_port
 
   results: List[Tuple[str, str, str]] = []
   for storage in files:
@@ -235,6 +300,10 @@ def main() -> int:
           sketch_id=target_sketch,
           status_view_override=args.status_view,
           dry_run=args.dry_run,
+          primary_host=primary_host,
+          primary_port=primary_port,
+          fallback_host=fallback_host,
+          fallback_port=fallback_port,
       )
       status = "success" if ok else "fail"
       print(msg)
