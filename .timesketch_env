@@ -1,0 +1,96 @@
+# Timesketch processing environment
+
+TS_TIMESKETCH_URL="https://timesketch.10.19.160.54.sslip.io"
+TS_TIMESKETCH_USERNAME="timesketch"
+TS_TIMESKETCH_PASSWORD="5HulFi2H7OMKHh1G"
+TS_PASSWORD="5HulFi2H7OMKHh1G"
+TS_PASSWORD_FOR_RESET="5HulFi2H7OMKHh1G"
+TS_TIMESKETCH_AUTH_MODE="userpass"
+TS_TIMESKETCH_TOKEN="ozqO-guIgH63bW8H3hRHT0OagAEIF78kx5fNKyo4TpY="
+TS_TIMESKETCH_CLIENT_ID=""
+TS_TIMESKETCH_CLIENT_SECRET=""
+TS_WINDOWS_SKETCH_ID="7"
+TS_LINUX_SKETCH_ID="8"
+TS_MACOS_SKETCH_ID=""
+TS_OTHER_SKETCH_ID=""
+TS_HAYABUSA_SKETCH_ID="6"
+TS_TIMESKETCH_CLI="/opt/timesketch-processing-venv/bin/timesketch_importer"
+TS_TIMESKETCH_CLI_QUICK="false"
+TS_TIMESKETCH_CLI_DEBUG="true"
+TS_TIMESKETCH_CLI_EXTRA_ARGS=""
+
+## Acquisition handling
+
+# Password used for encrypted IZE archives (still required even when using mount-zip)
+TS_IZE_PASSWORD="Cra_F0rens1cs!"
+# Optional file providing the same password for mount-zip stdin automation
+TS_ZIP_PASSWORD_FILE="~/.zip_pass"
+TS_DATA_ROOT="/mnt/timesketch_data"
+TS_TEMP_ROOT="/tmp/plaso"
+TS_WINDOWS_WATCH_DIR="/mnt/timesketch_data/windows_1_zip"
+TS_LINUX_WATCH_DIR="/mnt/timesketch_data/linux_1_zip"
+
+## Tooling locations / versions
+
+TS_HAYABUSA_ZIP="/opt/hayabusa"
+TS_PTT_ROOT="/opt/dfis"
+TS_MFTECMD_PATH="dotnet /opt/MFTEcmd/MFTECmd.dll"
+TS_CONVERTER_SCRIPT="processing/tools/convert_plaso_timestamps.py"
+
+## Optional toggles
+
+TS_SKIP_VELOCIRAPTOR="false"
+TS_HAYABUSA_RULES=""
+TS_TIMESKETCH_VERIFY_SSL="false"
+
+## Log2timeline defaults
+
+TS_LOG2TIMELINE_IMAGE="log2timeline/plaso:20240826"
+# TS_LOG2TIMELINE_IMAGE="log2timeline/plaso:20250918"
+TS_L2T_TIMEZONE="UTC"
+TS_L2T_STATUS_VIEW=""
+TS_L2T_LOGFILE="/tmp/plaso/log2timeline.log"
+TS_L2T_FILTER_FILE=""
+
+## Upload strategy (default: opensearch_ts)
+
+# Valid values: opensearch_ts, jsonl
+TS_UPLOAD_MODE="opensearch_ts"
+# Force JSONL export/GZIP even when uploading via OpenSearch (no JSONL upload)
+TS_JSONL_EXPORT_ONLY="true"
+TS_OPENSEARCH_HOST="10.19.160.54"
+TS_OPENSEARCH_PORT="9200"
+TS_OPENSEARCH_USE_SSL="false"
+TS_OPENSEARCH_VERIFY_CERTS="false"
+TS_OPENSEARCH_USER=""
+TS_OPENSEARCH_PASSWORD=""
+TS_OPENSEARCH_MAPPINGS="/etc/timesketch/plaso.mappings"
+TS_OPENSEARCH_CA_CERTS=""
+TS_OPENSEARCH_FLUSH_INTERVAL="5000"
+TS_OPENSEARCH_TIMEOUT="60"
+
+## Windows pipeline tuning
+
+TS_WINDOWS_PARSER_FILTER="win7"
+TS_WINDOWS_FILTER_FILE=""
+TS_WINDOWS_TAG_FILE="/opt/plaso/data/tag_windows.txt"
+TS_WINDOWS_TAGGING_ENABLED="true"
+TS_ZIP_EXCLUDES=""
+# Optional toggles for Windows processing stages
+TS_WINDOWS_SKIP_HAYABUSA="true"
+TS_WINDOWS_SKIP_MFTECMD="true"
+TS_WINDOWS_SKIP_PLASO="false"
+
+## Linux pipeline tuning
+
+TS_LINUX_FILTER_FILE=""
+TS_LINUX_PARSER_FILTER="linux"
+TS_LINUX_TAG_FILE="/opt/plaso/data/tag_linux.txt"
+TS_LINUX_TAGGING_ENABLED="true"
+
+## CLI defaults / S3 watchers
+
+TS_WINDOWS_BUCKET="fcishare"
+TS_WINDOWS_PREFIX="users/kaseya/incoming/velo/p2acquisitions/"
+TS_LINUX_BUCKET="fcishare"
+TS_LINUX_PREFIX="users/kaseya/incoming/velo/uacacquisitions/"
