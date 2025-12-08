@@ -65,6 +65,7 @@ APT_PACKAGES=(
   flex
   bison
   build-essential
+  archivemount
 )
 
 echo "[*] Updating apt cache..."
