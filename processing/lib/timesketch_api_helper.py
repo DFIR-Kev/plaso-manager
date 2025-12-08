@@ -12,8 +12,8 @@ from typing import Callable, Optional
 from .env import PROCESSING_DIR, ProcessingEnv
 
 try:  # pragma: no cover - optional dependency is validated at runtime
-  from timesketch_api_client import client as ts_client
-  from timesketch_api_client import config as ts_config
+  from timesketch_api_client import client as ts_client  # type: ignore[import-untyped]
+  from timesketch_api_client import config as ts_config  # type: ignore[import-untyped]
 except ImportError as exc:  # pragma: no cover
   ts_client = None
   ts_config = None
