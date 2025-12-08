@@ -53,6 +53,27 @@ from processing.lib.timesketch_api_helper import (
 )  # type: ignore
 
 
+def warm_opensearch(host: str, port: int, timeout: int = 5) -> None:
+  """Best-effort GET to _cluster/health to warm connection before ingest."""
+  import subprocess  # local import to avoid module-level dependency
+
+  try:
+    subprocess.run(
+        [
+            "curl",
+            "-s",
+            f"http://{host}:{port}/_cluster/health",
+            "--max-time",
+            str(timeout),
+        ],
+        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+  except Exception:  # pragma: no cover - best-effort
+    pass
+
+
 def parse_args() -> argparse.Namespace:
   """Parse CLI arguments for the uploader."""
   parser = argparse.ArgumentParser(
@@ -285,6 +306,9 @@ def main() -> int:
   primary_port = args.pf_port or env.opensearch_port
   fallback_host = args.pf_fallback_host or env.opensearch_host
   fallback_port = args.pf_fallback_port or env.opensearch_port
+
+  # Best-effort warm-up of OpenSearch primary endpoint to reduce first-hit timeouts.
+  warm_opensearch(primary_host, primary_port)
 
   results: List[Tuple[str, str, str]] = []
   for storage in files:
