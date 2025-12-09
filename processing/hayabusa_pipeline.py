@@ -168,6 +168,10 @@ def run_pipeline(
 
 
 def main() -> None:
+  logging.basicConfig(
+      level=logging.INFO,
+      format="%(asctime)s %(levelname)s %(message)s",
+  )
   parser = argparse.ArgumentParser(description="Hayabusa-only pipeline (IZE/Velociraptor zip).")
   parser.add_argument("path", type=Path, help="Path to an IZE file or directory of archives.")
   parser.add_argument("--env-file", default=None, help="Path to .timesketch_env override.")
