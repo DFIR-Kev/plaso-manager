@@ -40,6 +40,7 @@ class ProcessingEnv:
   hayabusa_path: Optional[Path]
   hayabusa_rules: Optional[Path]
   ptt_root: Optional[Path]
+  ptt_ioc_file: Optional[Path]
   mftecmd_path: Optional[str]
   tag_file_windows: Optional[Path]
   tag_file_linux: Optional[Path]
@@ -195,6 +196,7 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       hayabusa_path=_optional_path(get("TS_HAYABUSA_ZIP")),
       hayabusa_rules=_optional_path(get("TS_HAYABUSA_RULES")),
       ptt_root=_optional_path(get("TS_PTT_ROOT")),
+      ptt_ioc_file=_optional_path(get("TS_PTT_IOC_FILE")),
       mftecmd_path=get("TS_MFTECMD_PATH"),
       tag_file_windows=windows_tag,
       tag_file_linux=linux_tag,

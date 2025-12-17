@@ -216,6 +216,11 @@ def run_ptt(extracted_dir: Path, artifact: str, env, runner: CommandRunner) -> O
   plaso_output.parent.mkdir(parents=True, exist_ok=True)
   custom_flags = os.environ.get("TS_PTT_FLAGS", "")
   cmd = ["bash", str(script_path), str(mountpoint), str(plaso_output)]
+
+  # Add IOC file if configured
+  if env.ptt_ioc_file and env.ptt_ioc_file.exists():
+    cmd.extend(["-i", str(env.ptt_ioc_file)])
+
   if custom_flags:
     cmd.extend(custom_flags.split())
   LOGGER.info("Running ptt.sh for %s (flags: %s)", artifact, custom_flags or "none")
@@ -322,8 +327,6 @@ def process_archive(
           LOGGER.warning("Mount failed for %s (%s); falling back to extract.", tarball, exc)
           extract_dir = env.temp_root / tarball.stem
           working_dir = extract_tarball(tarball, extract_dir)
-        if tracker:
-          tracker.mark_step(archive_path.name, "extracted")
         storage = run_ptt(working_dir, tarball.stem, env, runner)
         ptt_output_dir: Optional[Path] = None
         # ptt.sh writes to a directory named <artifact>_ptt.plaso with timeline-l2t/image.plaso inside.
@@ -346,8 +349,6 @@ def process_archive(
           success = False
           continue
 
-        if tracker:
-          tracker.mark_step(archive_path.name, "plaso_built")
         LOGGER.info("Tagging and backing up plaso for %s", tarball.stem)
         run_tagging_pass(
             storage=storage,
@@ -357,10 +358,8 @@ def process_archive(
             tagging_enabled=env.tagging_linux_enabled,
         )
         plaso_copy = backup_plaso(storage, tarball.stem, paths, dry_run)
-        if tracker and plaso_copy and plaso_copy.exists():
-          tracker.mark_step(archive_path.name, "plaso_saved")
 
-        timeline_label = f"{tarball.stem}-linux"
+        timeline_label = tarball.stem
         converted_iso: Optional[Path] = None
         jsonl_path: Optional[Path] = None
         iso_gz: Optional[Path] = None
@@ -385,8 +384,6 @@ def process_archive(
           iso_gz = gzip_jsonl(jsonl_path, dry_run)
           LOGGER.info("Backing up jsonl for %s", tarball.stem)
           json_backup = backup_converted_jsonl(jsonl_path, iso_gz, tarball.stem, paths, dry_run)
-          if tracker and (json_backup and json_backup.exists()):
-            tracker.mark_step(archive_path.name, "json_saved")
           if use_jsonl_upload and uploader and not dry_run:
             if target_sketch_id is None:
               target_sketch_id = _require_linux_sketch_id(env)
@@ -398,8 +395,6 @@ def process_archive(
                 description="Linux plaso timeline",
                 sketch_id=target_sketch_id,
             )
-            if tracker:
-              tracker.mark_step(archive_path.name, "json_uploaded")
           cleanup_temp(jsonl_path, None, iso_gz, dry_run)
         if not use_jsonl_upload:
           if dry_run:
@@ -422,8 +417,6 @@ def process_archive(
                 run_tagging=False,
             )
             api_helper.mark_index_ready(registration.searchindex_id)
-            if tracker:
-              tracker.mark_step(archive_path.name, "opensearch_uploaded")
 
         # Persist ptt.sh outputs for reference, excluding the plaso storage under timeline-l2t.
         if ptt_output_dir:
