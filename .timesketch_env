@@ -34,6 +34,7 @@ TS_LINUX_WATCH_DIR="/mnt/timesketch_data/linux_1_zip"
 
 TS_HAYABUSA_ZIP="/opt/hayabusa"
 TS_PTT_ROOT="/opt/dfis"
+TS_PTT_IOC_FILE="/mnt/timesketch_data/iocs-20251214.txt"
 TS_MFTECMD_PATH="dotnet /opt/MFTEcmd/MFTECmd.dll"
 TS_CONVERTER_SCRIPT="processing/tools/convert_plaso_timestamps.py"
 
@@ -58,15 +59,15 @@ TS_L2T_FILTER_FILE=""
 TS_UPLOAD_MODE="opensearch_ts"
 # Force JSONL export/GZIP even when uploading via OpenSearch (no JSONL upload)
 TS_JSONL_EXPORT_ONLY="true"
-TS_OPENSEARCH_HOST="10.19.160.54"
-TS_OPENSEARCH_PORT="9200"
+TS_OPENSEARCH_HOST="10.19.160.64"
+TS_OPENSEARCH_PORT="30920"
 TS_OPENSEARCH_USE_SSL="false"
 TS_OPENSEARCH_VERIFY_CERTS="false"
 TS_OPENSEARCH_USER=""
 TS_OPENSEARCH_PASSWORD=""
 TS_OPENSEARCH_MAPPINGS="/etc/timesketch/plaso.mappings"
 TS_OPENSEARCH_CA_CERTS=""
-TS_OPENSEARCH_FLUSH_INTERVAL="5000"
+TS_OPENSEARCH_FLUSH_INTERVAL="2000"
 TS_OPENSEARCH_TIMEOUT="60"
 
 ## Windows pipeline tuning
