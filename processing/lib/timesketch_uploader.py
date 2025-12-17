@@ -27,6 +27,7 @@ class TimesketchUploader:
       data_type: str,
       sketch_id: Optional[int] = None,
       timeline_name: Optional[str] = None,
+      index_name: Optional[str] = None,
       description: Optional[str] = None,
   ) -> None:
     sketch = self._require_sketch_id(sketch_id)
@@ -50,6 +51,8 @@ class TimesketchUploader:
             data_type,
         ]
     )
+    if index_name:
+      cmd.extend(["--index_name", index_name])
     context = description or f"{data_type} upload"
     cmd.extend(["--context", context])
     cmd.append(str(file_path))

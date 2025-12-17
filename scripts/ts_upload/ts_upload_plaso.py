@@ -12,8 +12,8 @@ from __future__ import annotations
 #   export TS_TIMESKETCH_PASSWORD="***"  # or TS_TIMESKETCH_TOKEN
 #   export TS_TIMESKETCH_AUTH_MODE="userpass"         # or token
 #   export TS_WINDOWS_SKETCH_ID="12"                  # or TS_OTHER_SKETCH_ID="13"; this script uploads to one sketch per run
-#   export TS_OPENSEARCH_HOST="10.42.2.102"           # reachable OS host (pod IP, forwarded host, etc.)
-#   export TS_OPENSEARCH_PORT="9200"
+#   export TS_OPENSEARCH_HOST="10.19.160.63"          # stable NodePort host (timesketch1)
+#   export TS_OPENSEARCH_PORT="30920"                 # NodePort for OpenSearch
 #   export TS_OPENSEARCH_MAPPINGS="scripts/ts_upload/opensearch.mappings"
 # Optional:
 #   export TS_OPENSEARCH_USE_SSL="false"

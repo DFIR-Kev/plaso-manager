@@ -216,12 +216,14 @@ def process_ize(
         if hayabusa_tracker and hayabusa_csv:
           hayabusa_tracker.mark_processed(safe_artifact)
       if hayabusa_csv and uploader and not dry_run:
+        index_name = _hayabusa_index_name_from_path(hayabusa_csv)
         _upload_timeline(
             uploader,
             hayabusa_csv,
             data_type="csv",
             timeline_name=f"{artifact_display}-hayabusa",
             description="Hayabusa detections",
+            index_name=index_name,
             sketch_id=env.hayabusa_sketch_id,
         )
 
@@ -356,6 +358,17 @@ def run_hayabusa(extract_dir: Path, artifact: str, env, paths: WindowsPaths, run
     cmd.extend(["--rules", str(env.hayabusa_rules)])
   runner.run(cmd, check=True)
   return output_path
+
+
+def _hayabusa_index_name_from_path(output_path: Path) -> str:
+  """Derive an OpenSearch index name from the Hayabusa output filename."""
+  stem = output_path.stem
+  # Strip a trailing _hayabusa or -hayabusa suffix (case-insensitive).
+  stem = re.sub(r"(?i)[_-]hayabusa$", "", stem)
+  # Lowercase and replace unsupported chars with dashes.
+  safe = re.sub(r"[^a-z0-9_-]+", "-", stem.lower())
+  safe = safe.strip("-_") or "hayabusa-index"
+  return safe
 
 
 def run_mftecmd(
@@ -682,6 +695,7 @@ def _upload_timeline(
     data_type: str,
     timeline_name: str,
     description: str,
+    index_name: Optional[str] = None,
     sketch_id: Optional[int] = None,
 ) -> None:
   if not uploader or not file_path:
@@ -692,6 +706,7 @@ def _upload_timeline(
         data_type=data_type,
         timeline_name=timeline_name,
         description=description,
+        index_name=index_name,
         sketch_id=sketch_id,
     )
   except Exception:  # pragma: no cover - defensive logging
