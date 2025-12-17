@@ -34,7 +34,7 @@ TS_LINUX_WATCH_DIR="/mnt/timesketch_data/linux_1_zip"
 
 TS_HAYABUSA_ZIP="/opt/hayabusa"
 TS_PTT_ROOT="/opt/dfis"
-TS_PTT_IOC_FILE="/mnt/timesketch_data/iocs-20251214.txt"
+TS_PTT_IOC_FILE="/home/fci/l2t/plaso-pipeline/iocs-20251214.txt"
 TS_MFTECMD_PATH="dotnet /opt/MFTEcmd/MFTECmd.dll"
 TS_CONVERTER_SCRIPT="processing/tools/convert_plaso_timestamps.py"
 
