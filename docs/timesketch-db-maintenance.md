@@ -56,7 +56,7 @@ Context: Timesketch timelines are OpenSearch indices tracked in Postgres. When a
 
   ```bash
   OS=$(mktemp); DB=$(mktemp)
-  curl -s "http://<OS_HOST>:9200/_cat/indices?h=index" | sed '/^\\./d' | sort > $OS
+  curl -s "http://10.19.160.54:9200/_cat/indices?h=index" | sed '/^\\./d' | sort > $OS
   kubectl -n osdfir exec timesketch-poc-timesketch-postgres-0 -- \
     psql -U postgres -d timesketch -A -t -c "select index_name from searchindex" | sort > $DB
   comm -23 $OS $DB
@@ -143,8 +143,8 @@ curl -XDELETE "http://<OPENSEARCH_HOST>:9200/INDEX_TWO"
 3) Identify closed or empty indices in OpenSearch
 
    ```bash
-   curl -s "http://<OS_HOST>:9200/_cat/indices?v" | awk '$2=="close"{print $3}'
-   curl -s "http://<OS_HOST>:9200/_cat/indices?v" | awk '$3 !~ /^\\./ && $6=="0"{print $3}'
+   curl -s "http://10.19.160.54:9200/_cat/indices?v" | awk '$2=="close"{print $3}'
+   curl -s "http://10.19.160.54:9200/_cat/indices?v" | awk '$3 !~ /^\\./ && $6=="0"{print $3}'
    ```
 
    Why: Closed or 0-doc indices are stale/missing and cause UI/ingest errors if still referenced.
@@ -174,7 +174,7 @@ curl -XDELETE "http://<OPENSEARCH_HOST>:9200/INDEX_TWO"
 6) Delete the corresponding OpenSearch indices
 
    ```bash
-   curl -XDELETE "http://<OS_HOST>:9200/<INDEX_NAME>"
+   curl -XDELETE "http://10.19.160.54:9200/<INDEX_NAME>"
    ```
 
    Why: Free storage and avoid recreate conflicts (`resource_already_exists_exception`).
@@ -203,7 +203,7 @@ curl -XDELETE "http://<OPENSEARCH_HOST>:9200/INDEX_TWO"
 
      ```bash
      OS=$(mktemp); DB=$(mktemp)
-     curl -s "http://<OS_HOST>:9200/_cat/indices?h=index" | sed '/^\\./d' | sort > $OS
+     curl -s "http://10.19.160.54:9200/_cat/indices?h=index" | sed '/^\\./d' | sort > $OS
      kubectl -n osdfir exec timesketch-poc-timesketch-postgres-0 -- \
        psql -U postgres -d timesketch -A -t -c "select index_name from searchindex" | sort > $DB
      comm -23 $OS $DB
@@ -296,6 +296,13 @@ psql -v ON_ERROR_STOP=1 -U postgres -d timesketch -c "
     WHERE timeline_id IN (SELECT tid FROM tmp_target);
 
   -- Timeline children
+  DELETE FROM analysis_genericattribute WHERE parent_id IN (
+    SELECT id FROM analysis WHERE timeline_id IN (SELECT tid FROM tmp_target)
+  );
+  DELETE FROM analysis_status WHERE parent_id IN (
+    SELECT id FROM analysis WHERE timeline_id IN (SELECT tid FROM tmp_target)
+  );
+  DELETE FROM analysis          WHERE timeline_id IN (SELECT tid FROM tmp_target);
   DELETE FROM timeline_status   WHERE parent_id IN (SELECT tid FROM tmp_target);
   DELETE FROM timeline_label    WHERE parent_id IN (SELECT tid FROM tmp_target);
   DELETE FROM timeline_comment  WHERE parent_id IN (SELECT tid FROM tmp_target);
