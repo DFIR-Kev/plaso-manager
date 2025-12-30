@@ -196,9 +196,8 @@ class TimesketchApiHelper:
     return candidate
 
   def refresh_auth(self) -> None:
-    """Force a Timesketch auth reset before processing begins."""
-    LOGGER.info("Refreshing Timesketch authentication before processing round.")
-    self._reset_auth()
+    """Previously forced an auth reset; now a no-op to avoid prompts."""
+    LOGGER.info("Skipping Timesketch auth refresh; using existing credentials.")
 
   def _ensure_client(self):
     if self._client is None:

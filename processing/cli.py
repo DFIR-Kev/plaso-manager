@@ -89,14 +89,14 @@ def main() -> None:
   dir_parser.add_argument("directory", type=Path, help="Directory containing .plaso files.")
   dir_parser.add_argument("--sketch-id", type=int, default=None, help="Sketch ID for uploads.")
   dir_parser.add_argument("--data-type", default="forensic_data", help="Data type label.")
-  dir_parser.add_argument("--recursive", action="store_true", default=True, help="Recurse into subdirectories.")
+  dir_parser.add_argument("--recursive", action="store_true", help="Recurse into subdirectories.")
   dir_parser.add_argument("--force", action="store_true", help="Force re-upload of already tracked files.")
 
   # Upload sketch command
   sketch_parser = uploader_subparsers.add_parser("sketch", help="Upload from expected sketch directory.")
   sketch_parser.add_argument("sketch_id", type=int, help="Sketch ID to upload from.")
   sketch_parser.add_argument("--data-type", default="forensic_data", help="Data type label.")
-  sketch_parser.add_argument("--recursive", action="store_true", default=True, help="Recurse into subdirectories.")
+  sketch_parser.add_argument("--recursive", action="store_true", help="Recurse into subdirectories.")
   sketch_parser.add_argument("--force", action="store_true", help="Force re-upload of already tracked files.")
 
   # Upload single file command
@@ -110,7 +110,7 @@ def main() -> None:
   # Upload all sketches with defined paths
   all_parser = uploader_subparsers.add_parser("all-sketches", help="Upload from all sketches with defined paths.")
   all_parser.add_argument("--data-type", default="forensic_data", help="Data type label.")
-  all_parser.add_argument("--recursive", action="store_true", default=True, help="Recurse into subdirectories.")
+  all_parser.add_argument("--recursive", action="store_true", help="Recurse into subdirectories.")
   all_parser.add_argument("--force", action="store_true", help="Force re-upload of already tracked files.")
   all_parser.add_argument("--dry-run", action="store_true", help="Show what would be uploaded without uploading.")
 
