@@ -146,7 +146,6 @@ def main() -> None:
         description=args.description,
     )
   elif args.command == "uploader":
-    print(f"[DEBUG] Uploader command: {args.uploader_command}")
     if args.uploader_command == "directory":
       run_uploader_directory(
         env_file=args.env_file,
@@ -165,7 +164,6 @@ def main() -> None:
         force=args.force,
       )
     elif args.uploader_command == "file":
-      print(f"[DEBUG] File upload: {args.file}")
       run_uploader_file(
         env_file=args.env_file,
         file_path=args.file,
@@ -322,28 +320,19 @@ def run_uploader_file(
     data_type: str,
     force: bool,
 ) -> None:
-  print(f"[DEBUG CLI] Starting file upload for {file_path}", flush=True)
-  try:
-    env = load_env(env_file)
-    print(f"[DEBUG CLI] Environment loaded", flush=True)
-    uploader = TimesketchUploader(env)
-    print(f"[DEBUG CLI] Uploader created", flush=True)
-    success = uploader.upload_file(
-      file_path=file_path,
-      data_type=data_type,
-      sketch_id=sketch_id,
-      timeline_name=timeline_name,
-      force=force,
-    )
-    print(f"[DEBUG CLI] Upload result: {success}", flush=True)
-    if success:
-      print(f"Successfully uploaded {file_path}", flush=True)
-    else:
-      print(f"Skipped {file_path} (already uploaded or not eligible)", flush=True)
-  except Exception as e:
-    print(f"[DEBUG CLI] Exception in upload_file: {e}", flush=True)
-    import traceback
-    traceback.print_exc()
+  env = load_env(env_file)
+  uploader = TimesketchUploader(env)
+  success = uploader.upload_file(
+    file_path=file_path,
+    data_type=data_type,
+    sketch_id=sketch_id,
+    timeline_name=timeline_name,
+    force=force,
+  )
+  if success:
+    print(f"Successfully uploaded {file_path}")
+  else:
+    print(f"Skipped {file_path} (already uploaded or not eligible)")
 
 
 def run_uploader_all_sketches(

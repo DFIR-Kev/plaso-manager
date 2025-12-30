@@ -203,31 +203,22 @@ class TimesketchUploader:
     force: bool = False,
   ) -> bool:
     """Upload a file, checking tracking first. Returns True if uploaded."""
-    print(f"[DEBUG UPLOAD] Starting upload_file for {file_path}", flush=True)
     # Get a consistent path identifier for tracking
     try:
       relative_path = str(file_path.relative_to(Path.cwd()))
-      print(f"[DEBUG UPLOAD] Using relative path: {relative_path}", flush=True)
     except ValueError:
       # File is not relative to cwd, use absolute path as identifier
       relative_path = str(file_path.resolve())
-      print(f"[DEBUG UPLOAD] Using absolute path: {relative_path}", flush=True)
 
     # Skip files in project root directories (need to be sorted first)
-    print(f"[DEBUG UPLOAD] Checking if in project root: {relative_path}", flush=True)
     if self._is_in_project_root(relative_path):
-      print(f"[DEBUG UPLOAD] SKIPPING - in project root: {relative_path}", flush=True)
       LOGGER.info(f"Skipping file in project root (needs sorting): {relative_path}")
       return False
-    print(f"[DEBUG UPLOAD] Not in project root, continuing", flush=True)
 
     # Check if already uploaded (unless force=True)
-    print(f"[DEBUG UPLOAD] Checking if already uploaded: {relative_path in self.uploaded_files}", flush=True)
     if not force and relative_path in self.uploaded_files:
-      print(f"[DEBUG UPLOAD] SKIPPING - already uploaded: {relative_path}", flush=True)
       LOGGER.info(f"Skipping already uploaded file: {relative_path}")
       return False
-    print(f"[DEBUG UPLOAD] Not already uploaded, continuing", flush=True)
 
     sketch = self._require_sketch_id(sketch_id)
     clean_name = self._clean_timeline_name(file_path.name)
@@ -264,35 +255,20 @@ class TimesketchUploader:
     print("[cmd] " + " ".join(shlex.quote(part) for part in cmd))
     try:
       subprocess.run(cmd, check=True)
-      print(f"[+] Timesketch upload completed for {file_path.name}", flush=True)
 
-      try:
-        # Check if file was uploaded from expected location
-        print(f"[+] Checking location validation...", flush=True)
-        from_expected = None
-        sketch_info = self.get_sketch_info(sketch)
-        print(f"[+] Sketch info: {sketch_info}", flush=True)
-        if sketch_info and sketch_info[1]:
-          from_expected = relative_path.startswith(sketch_info[1])
-          print(f"[+] Location check: {relative_path} starts with {sketch_info[1]} -> {'yes' if from_expected else 'no'}", flush=True)
+      # Check if file was uploaded from expected location
+      from_expected = None
+      sketch_info = self.get_sketch_info(sketch)
+      if sketch_info and sketch_info[1]:
+        from_expected = relative_path.startswith(sketch_info[1])
 
-        print(f"[+] Calling _record_upload...", flush=True)
-        self._record_upload(relative_path, name, sketch, from_expected)
-        print(f"[+] Recorded upload in tracking file", flush=True)
-        return True
-      except Exception as inner_e:
-        print(f"[!] Exception in post-upload logic: {inner_e}", flush=True)
-        import traceback
-        traceback.print_exc()
-        raise
+      self._record_upload(relative_path, name, sketch, from_expected)
+      return True
     except subprocess.CalledProcessError as exc:  # pragma: no cover
       LOGGER.error("Timesketch CLI upload failed for %s", file_path)
       raise RuntimeError(
           f"timesketch_importer failed (exit={exc.returncode}). See terminal output."
       ) from exc
-    except Exception as e:
-      print(f"[!] Unexpected error after upload: {e}", flush=True)
-      raise
 
   def upload_directory(
     self,
