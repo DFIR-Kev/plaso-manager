@@ -107,11 +107,11 @@ SKETCH_MAPPING: Dict[int, Tuple[str, Optional[str]]] = {
     116: ("Uniview - windows", None),
     117: ("vPenTest_vonahisec - linux", "/mnt/timesketch_data/linux_4_plaso/vPenTest_vonahisec"),
     118: ("vPenTest_vonahisec - windows", None),
-    119: ("VSA10-Pulseway - linux", "/mnt/timesketch_data/linux_4_plaso/vsa-other"),
+    119: ("VSA10-Pulseway - linux", "/mnt/timesketch_data/linux_4_plaso/VSA10-Pulseway"),
     120: ("VSA10-Pulseway - windows", None),
-    121: ("VSA9 - linux", "/mnt/timesketch_data/linux_4_plaso/VSA10-Pulseway"),
+    121: ("VSA9 - linux", "/mnt/timesketch_data/linux_4_plaso/VSA9"),
     122: ("VSA9 - windows", None),
-    123: ("vsa-other - linux", "/mnt/timesketch_data/linux_4_plaso/VSA9"),
+    123: ("vsa-other - linux", "/mnt/timesketch_data/linux_4_plaso/vsa-other"),
     124: ("vsa-other - windows", None),
 }
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import os
+import shlex
 import shutil
 import tarfile
 import zipfile
@@ -221,14 +222,16 @@ def run_ptt(extracted_dir: Path, artifact: str, env, runner: CommandRunner) -> O
   plaso_output = env.temp_root / f"{artifact}_ptt.plaso"
   plaso_output.parent.mkdir(parents=True, exist_ok=True)
   custom_flags = os.environ.get("TS_PTT_FLAGS", "")
-  cmd = ["bash", str(script_path), str(mountpoint), str(plaso_output)]
+  cmd = ["bash", str(script_path)]
 
   # Add IOC file if configured
   if env.ptt_ioc_file and env.ptt_ioc_file.exists():
     cmd.extend(["-i", str(env.ptt_ioc_file)])
 
   if custom_flags:
-    cmd.extend(custom_flags.split())
+    cmd.extend(shlex.split(custom_flags))
+
+  cmd.extend([str(mountpoint), str(plaso_output)])
   LOGGER.info("Running ptt.sh for %s (flags: %s)", artifact, custom_flags or "none")
   runner.run(cmd, check=True)
   if plaso_output.exists():
