@@ -27,8 +27,8 @@ TS_IZE_PASSWORD="Cra_F0rens1cs!"
 TS_ZIP_PASSWORD_FILE="~/.zip_pass"
 TS_DATA_ROOT="/mnt/timesketch_data"
 TS_TEMP_ROOT="/tmp/plaso"
-TS_WINDOWS_WATCH_DIR="/mnt/timesketch_data/aws_sync/users/kaseya/incoming/velo/p2acquisitions"
-TS_LINUX_WATCH_DIR="/mnt/timesketch_data/aws_sync/users/kaseya/incoming/velo/uacacquisitions"
+TS_WINDOWS_WATCH_DIR="/mnt/timesketch_data/aws_sync/p2acquisitions"
+TS_LINUX_WATCH_DIR="/mnt/timesketch_data/aws_sync/uacacquisitions"
 
 ## Tooling locations / versions
 
