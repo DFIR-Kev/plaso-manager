@@ -203,12 +203,15 @@ class TimesketchUploader:
     force: bool = False,
   ) -> bool:
     """Upload a file, checking tracking first. Returns True if uploaded."""
+    print(f"[DEBUG UPLOAD] Starting upload_file for {file_path}", flush=True)
     # Get a consistent path identifier for tracking
     try:
       relative_path = str(file_path.relative_to(Path.cwd()))
+      print(f"[DEBUG UPLOAD] Using relative path: {relative_path}", flush=True)
     except ValueError:
       # File is not relative to cwd, use absolute path as identifier
       relative_path = str(file_path.resolve())
+      print(f"[DEBUG UPLOAD] Using absolute path: {relative_path}", flush=True)
 
     # Skip files in project root directories (need to be sorted first)
     if self._is_in_project_root(relative_path):
