@@ -258,25 +258,34 @@ class TimesketchUploader:
     print("[cmd] " + " ".join(shlex.quote(part) for part in cmd))
     try:
       subprocess.run(cmd, check=True)
-      print(f"[+] Timesketch upload completed for {file_path.name}")
+      print(f"[+] Timesketch upload completed for {file_path.name}", flush=True)
 
-      # Check if file was uploaded from expected location
-      from_expected = None
-      sketch_info = self.get_sketch_info(sketch)
-      if sketch_info and sketch_info[1]:
-        from_expected = relative_path.startswith(sketch_info[1])
-        print(f"[+] Location check: {relative_path} vs {sketch_info[1]} -> {'yes' if from_expected else 'no'}")
+      try:
+        # Check if file was uploaded from expected location
+        print(f"[+] Checking location validation...", flush=True)
+        from_expected = None
+        sketch_info = self.get_sketch_info(sketch)
+        print(f"[+] Sketch info: {sketch_info}", flush=True)
+        if sketch_info and sketch_info[1]:
+          from_expected = relative_path.startswith(sketch_info[1])
+          print(f"[+] Location check: {relative_path} starts with {sketch_info[1]} -> {'yes' if from_expected else 'no'}", flush=True)
 
-      self._record_upload(relative_path, name, sketch, from_expected)
-      print(f"[+] Recorded upload in tracking file")
-      return True
+        print(f"[+] Calling _record_upload...", flush=True)
+        self._record_upload(relative_path, name, sketch, from_expected)
+        print(f"[+] Recorded upload in tracking file", flush=True)
+        return True
+      except Exception as inner_e:
+        print(f"[!] Exception in post-upload logic: {inner_e}", flush=True)
+        import traceback
+        traceback.print_exc()
+        raise
     except subprocess.CalledProcessError as exc:  # pragma: no cover
       LOGGER.error("Timesketch CLI upload failed for %s", file_path)
       raise RuntimeError(
           f"timesketch_importer failed (exit={exc.returncode}). See terminal output."
       ) from exc
     except Exception as e:
-      print(f"[!] Unexpected error after upload: {e}")
+      print(f"[!] Unexpected error after upload: {e}", flush=True)
       raise
 
   def upload_directory(
