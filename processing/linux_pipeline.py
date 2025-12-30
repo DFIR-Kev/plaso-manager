@@ -349,7 +349,6 @@ def process_archive(
         elif mode == "log2timeline":
           storage = run_log2timeline(
               source_dir=working_dir,
-              bodyfile=None,
               artifact=tarball.stem,
               env=env,
               runner=runner,
