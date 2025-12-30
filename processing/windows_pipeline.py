@@ -47,7 +47,7 @@ def build_paths(env: ProcessingEnv) -> WindowsPaths:
       hayabusa_dir=env.data_root / "windows_4_hayabusa",
       plaso_dir=env.data_root / "windows_9_plaso",
       json_dir=env.data_root / "windows_10_iso_jsonl",
-      state_dir=env.data_root / "state",
+      state_dir=env.state_dir,
   )
 
 
@@ -59,7 +59,7 @@ def ensure_dirs(paths: WindowsPaths) -> None:
 def stage_from_s3(env, paths: WindowsPaths, dry_run: bool, tracker: StateTracker) -> List[Path]:
   if env.s3_sync_destination:
     LOGGER.info(
-        "TS_S3_SYNC_DEST is set (%s); assuming local mirror is handled separately. Skipping S3 download stage.",
+        "TS_S3_SYNC_DEST=%s configured; assuming external sync. Skipping Windows S3 download stage.",
         env.s3_sync_destination,
     )
     return []
@@ -873,20 +873,26 @@ def run_pipeline(
       break
     if tracker.is_processed(archive.name):
       continue
-    if process_archive(
-        archive,
-        env,
-        paths,
-        runner,
-        uploader,
-        dry_run,
-        hayabusa_tracker,
-        api_helper=api_helper,
-        use_jsonl_upload=use_jsonl_upload,
-        produce_jsonl=produce_jsonl,
-    ):
-      tracker.mark_processed(archive.name)
-      processed += 1
+    if not tracker.claim(archive.name):
+      LOGGER.info("Archive %s already claimed by another worker; skipping for now.", archive.name)
+      continue
+    try:
+      if process_archive(
+          archive,
+          env,
+          paths,
+          runner,
+          uploader,
+          dry_run,
+          hayabusa_tracker,
+          api_helper=api_helper,
+          use_jsonl_upload=use_jsonl_upload,
+          produce_jsonl=produce_jsonl,
+      ):
+        tracker.mark_processed(archive.name)
+        processed += 1
+    finally:
+      tracker.release(archive.name)
 
   print(f"[*] Windows pipeline complete. Processed {processed} archive(s).")
   return processed

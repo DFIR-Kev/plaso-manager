@@ -31,7 +31,7 @@ class HayabusaPaths:
 
 
 def build_paths(env: ProcessingEnv) -> HayabusaPaths:
-  state_dir = env.data_root / "state"
+  state_dir = env.state_dir
   state_dir.mkdir(parents=True, exist_ok=True)
   return HayabusaPaths(
       hayabusa_dir=env.data_root / "windows_4_hayabusa",

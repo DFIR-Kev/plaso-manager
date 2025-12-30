@@ -34,6 +34,7 @@ class ProcessingEnv:
   temp_root: Path
   windows_watch_dir: Path
   linux_watch_dir: Path
+  state_dir: Path
   converter_script: Path
   ize_password: Optional[str]
   log2timeline_image: str
@@ -164,6 +165,11 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
   temp_root = Path(get("TS_TEMP_ROOT", "/tmp/plaso"))
   windows_watch = Path(get("TS_WINDOWS_WATCH_DIR", str(data_root / "windows_1_zip")))
   linux_watch = Path(get("TS_LINUX_WATCH_DIR", str(data_root / "linux_1_zip")))
+  state_dir = Path(get("TS_STATE_DIR", str(data_root / "state")))
+  s3_sync_bucket = get("TS_S3_SYNC_BUCKET")
+  s3_sync_prefix = get("TS_S3_SYNC_PREFIX")
+  s3_sync_destination = _optional_path(get("TS_S3_SYNC_DEST"))
+  s3_sync_state = _optional_path(get("TS_S3_SYNC_STATE"))
   legacy_tag = _optional_path(get("TS_TAG_FILE"))
   windows_tag = _optional_path(get("TS_WINDOWS_TAG_FILE")) or legacy_tag
   linux_tag = _optional_path(get("TS_LINUX_TAG_FILE"))
@@ -194,6 +200,7 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       temp_root=temp_root,
       windows_watch_dir=windows_watch,
       linux_watch_dir=linux_watch,
+      state_dir=state_dir,
       converter_script=_resolve_path(get("TS_CONVERTER_SCRIPT"), config_dir) or _get_default_converter_script(),
       ize_password=get("TS_IZE_PASSWORD"),
       log2timeline_image=get("TS_LOG2TIMELINE_IMAGE", "log2timeline/plaso:20250918"),
@@ -246,10 +253,10 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       opensearch_flush_interval=_parse_int(get("TS_OPENSEARCH_FLUSH_INTERVAL")),
       opensearch_timeout=_parse_int(get("TS_OPENSEARCH_TIMEOUT")),
       jsonl_export_only=_parse_bool(get("TS_JSONL_EXPORT_ONLY"), False),
-      s3_sync_bucket=get("TS_S3_SYNC_BUCKET"),
-      s3_sync_prefix=get("TS_S3_SYNC_PREFIX"),
-      s3_sync_destination=_optional_path(get("TS_S3_SYNC_DEST")),
-      s3_sync_state_file=_optional_path(get("TS_S3_SYNC_STATE")),
+      s3_sync_bucket=s3_sync_bucket,
+      s3_sync_prefix=s3_sync_prefix,
+      s3_sync_destination=s3_sync_destination,
+      s3_sync_state_file=s3_sync_state,
   )
 
 

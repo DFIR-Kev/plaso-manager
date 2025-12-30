@@ -27,6 +27,7 @@ TS_IZE_PASSWORD="Cra_F0rens1cs!"
 TS_ZIP_PASSWORD_FILE="~/.zip_pass"
 TS_DATA_ROOT="/mnt/timesketch_data"
 TS_TEMP_ROOT="/tmp/plaso"
+TS_STATE_DIR="/mnt/timesketch_data/state"
 TS_WINDOWS_WATCH_DIR="/mnt/timesketch_data/aws_sync/p2acquisitions"
 TS_LINUX_WATCH_DIR="/mnt/timesketch_data/aws_sync/uacacquisitions"
 
@@ -99,3 +100,4 @@ TS_S3_SYNC_BUCKET="fcishare"
 TS_S3_SYNC_PREFIX="users/kaseya/incoming/velo"
 TS_S3_SYNC_DEST="/mnt/timesketch_data/aws_sync"
 TS_S3_SYNC_STATE="/mnt/timesketch_data/state/aws_sync.json"
+

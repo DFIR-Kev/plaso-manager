@@ -121,7 +121,7 @@ class S3Watcher:
     return downloaded
 
   def sync_prefix(self, destination_root: Path, prune: bool = False) -> List[Path]:
-    """Mirror the configured prefix into a destination directory."""
+    """Mirror the configured prefix into a local destination."""
     destination_root = Path(destination_root)
     destination_root.mkdir(parents=True, exist_ok=True)
     downloaded: List[Path] = []
@@ -157,12 +157,10 @@ class S3Watcher:
         last_modified = obj["LastModified"].isoformat() if hasattr(obj["LastModified"], "isoformat") else str(obj["LastModified"])
         self.state[key] = {"etag": etag, "last_modified": last_modified}
 
-    # Remove state entries for objects that no longer exist in the prefix if pruning.
     if prune:
       stale_keys = set(self.state.keys()) - seen_keys
       for stale in stale_keys:
         self.state.pop(stale, None)
-
     self._save_state()
 
     if prune:
@@ -174,7 +172,6 @@ class S3Watcher:
             local_file.unlink()
           except OSError:
             continue
-      # Clean up empty directories
       for local_dir in sorted(destination_root.rglob("*"), reverse=True):
         if local_dir.is_dir():
           try:

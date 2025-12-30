@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Set
+import os
 
 
 class StateTracker:
@@ -14,6 +15,7 @@ class StateTracker:
     self._downloaded: Set[str] = set()
     self._processed: Set[str] = set()
     self._steps: dict[str, Set[str]] = {}
+    self._claimed: Set[str] = set()
     self._load()
 
   def _load(self) -> None:
@@ -67,5 +69,33 @@ class StateTracker:
     self._downloaded.clear()
     self._processed.clear()
     self._steps.clear()
+    self.release_all()
     self.save()
+
+  def _lock_path(self, item: str) -> Path:
+    safe = "".join(c if c.isalnum() or c in (".", "-", "_") else "_" for c in item)
+    return self.path.parent / f"{self.path.stem}.{safe}.lock"
+
+  def claim(self, item: str) -> bool:
+    """Attempt to claim an item for processing. Returns True on success."""
+    lock_path = self._lock_path(item)
+    try:
+      fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+      os.close(fd)
+    except FileExistsError:
+      return False
+    self._claimed.add(item)
+    return True
+
+  def release(self, item: str) -> None:
+    lock_path = self._lock_path(item)
+    try:
+      lock_path.unlink()
+    except FileNotFoundError:
+      pass
+    self._claimed.discard(item)
+
+  def release_all(self) -> None:
+    for item in list(self._claimed):
+      self.release(item)
 

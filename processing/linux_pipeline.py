@@ -45,7 +45,7 @@ def build_paths(env) -> LinuxPaths:
       zip_dir=env.linux_watch_dir,
       plaso_dir=env.data_root / "linux_4_plaso",
       json_dir=env.data_root / "linux_5_iso_jsonl",
-      state_dir=env.data_root / "state",
+      state_dir=env.state_dir,
       output_dir=env.data_root / "linux_6_output",
   )
 
@@ -64,7 +64,7 @@ def ensure_dirs(paths: LinuxPaths) -> None:
 def stage_from_s3(env, paths: LinuxPaths, dry_run: bool) -> List[Path]:
   if env.s3_sync_destination:
     LOGGER.info(
-        "TS_S3_SYNC_DEST is set (%s); assuming local mirror is handled separately. Skipping S3 download stage.",
+        "TS_S3_SYNC_DEST=%s configured; assuming external sync. Skipping Linux S3 download stage.",
         env.s3_sync_destination,
     )
     return []
@@ -300,8 +300,8 @@ def process_archive(
     *,
     api_helper: Optional[TimesketchApiHelper] = None,
     upload_enabled: bool = True,
-    produce_jsonl: bool = True,
-    tracker: Optional[StateTracker] = None,
+    produce_jsonl: bool = False,
+    mode: str = "ptt",
 ) -> bool:
   LOGGER.info("Starting archive: %s (size=%0.2f MB)", archive_path, archive_path.stat().st_size / (1024 * 1024))
   identifier = archive_path.stem
@@ -332,15 +332,21 @@ def process_archive(
           LOGGER.warning("Mount failed for %s (%s); falling back to extract.", tarball, exc)
           extract_dir = env.temp_root / tarball.stem
           working_dir = extract_tarball(tarball, extract_dir)
-        storage = run_ptt(working_dir, tarball.stem, env, runner)
+        storage: Optional[Path] = None
         ptt_output_dir: Optional[Path] = None
-        # ptt.sh writes to a directory named <artifact>_ptt.plaso with timeline-l2t/image.plaso inside.
-        if storage and storage.is_dir():
-          ptt_output_dir = storage
-          candidate = storage / "timeline-l2t" / "image.plaso"
-          if candidate.exists():
-            storage = candidate
-        if storage is None:
+        if mode == "ptt":
+          storage = run_ptt(working_dir, tarball.stem, env, runner)
+          # ptt.sh writes to a directory named <artifact>_ptt.plaso with timeline-l2t/image.plaso inside.
+          if storage and storage.is_dir():
+            ptt_output_dir = storage
+            candidate = storage / "timeline-l2t" / "image.plaso"
+            if candidate.exists():
+              storage = candidate
+          if storage is None:
+            LOGGER.error("PTT produced no Plaso output for %s; skipping (rerun manually if needed).", tarball)
+            success = False
+            continue
+        elif mode == "log2timeline":
           storage = run_log2timeline(
               source_dir=working_dir,
               bodyfile=None,
@@ -350,9 +356,12 @@ def process_archive(
               parser_filter=env.linux_parser_filter,
               filter_file=env.linux_filter_file,
           )
-        if storage is None:
-          success = False
-          continue
+          if storage is None:
+            LOGGER.error("log2timeline failed for %s", tarball)
+            success = False
+            continue
+        else:
+          raise ValueError(f"Unsupported processing mode '{mode}'")
 
         LOGGER.info("Tagging and backing up plaso for %s", tarball.stem)
         run_tagging_pass(
@@ -528,15 +537,13 @@ def run_pipeline(
   env = load_env(env_file)
   paths = build_paths(env)
   ensure_dirs(paths)
-  upload_mode = (env.upload_mode or "opensearch_ts").lower()
   upload_enabled = not (dry_run or no_upload)
-  produce_jsonl = env.jsonl_export_only or upload_mode != "opensearch_ts"
+  produce_jsonl = env.jsonl_export_only
   runner = CommandRunner(dry_run=dry_run)
   validate_linux_prereqs(env, produce_jsonl, upload_enabled)
   api_helper = None
   if upload_enabled:
     api_helper = TimesketchApiHelper(env)
-    api_helper.refresh_auth()
 
   if sync_s3:
     stage_from_s3(env, paths, dry_run)
@@ -551,19 +558,25 @@ def run_pipeline(
       break
     if not force_reprocess and tracker.is_processed(archive.name):
       continue
-    if process_archive(
-        archive,
-        env,
-        paths,
-        runner,
-        dry_run,
-        api_helper=api_helper,
-        upload_enabled=upload_enabled,
-        produce_jsonl=produce_jsonl,
-        tracker=tracker,
-    ):
-      tracker.mark_processed(archive.name)
-      processed += 1
+    if not tracker.claim(archive.name):
+      LOGGER.info("Archive %s already claimed by another worker; skipping for now.", archive.name)
+      continue
+    try:
+      if process_archive(
+          archive,
+          env,
+          paths,
+          runner,
+          dry_run,
+          api_helper=api_helper,
+          upload_enabled=upload_enabled,
+          produce_jsonl=produce_jsonl,
+          mode="ptt",
+      ):
+        tracker.mark_processed(archive.name)
+        processed += 1
+    finally:
+      tracker.release(archive.name)
 
   print(f"[*] Linux pipeline complete. Processed {processed} archive(s).")
   return processed

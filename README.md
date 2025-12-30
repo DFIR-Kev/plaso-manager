@@ -37,16 +37,27 @@ For detailed installation instructions, setup steps, and configuration guides, p
 * **Credentials**: Run `./timesketch/k8s/get-osdfir-creds.sh` to reveal default passwords.
 * **Config Updates**: Run `./timesketch/k8s/render-timesketch-configmap.sh` to apply changes to `timesketch.conf` and restart services.
 
-## S3 Artifact Mirroring
+## Artifact Sync & Coordination
 
-Use the `sync-s3` command to mirror the Velociraptor acquisition bucket locally before running the pipelines:
+All acquisition data is mirrored locally before processing. Run the `sync-s3` command (or let the cron jobs on `timesketch0` do it) to synchronize `s3://fcishare/users/kaseya/incoming/velo/` into `/mnt/timesketch_data/aws_sync`:
 
 ```bash
 python -m processing.cli sync-s3 \
   --env-file .timesketch_env \
   --bucket fcishare \
   --prefix users/kaseya/incoming/velo \
-  --destination /mnt/timesketch_data/aws_sync
+  --destination /mnt/timesketch_data/aws_sync \
+  --prune
 ```
 
-The watcher preserves the full prefix structure (e.g., `users/kaseya/incoming/velo/p2acquisitions`) under `/mnt/timesketch_data/aws_sync`, so the Linux and Windows pipelines can operate entirely from the local filesystem. Rerun the sync periodically (e.g., a few times per day) to pull down new acquisitions. Use `--prune` to remove files that no longer exist in S3 if desired.
+The pipelines now read from the mirrored paths (`/mnt/timesketch_data/aws_sync/p2acquisitions` and `/mnt/timesketch_data/aws_sync/uacacquisitions`). Processing state/locks live under `/mnt/timesketch_data/state`, so multiple worker nodes can run concurrently without duplicating work.
+
+## Manual Linux log2timeline fallback
+
+The Linux pipeline exclusively uses `ptt.sh`. If PTT fails for a specific archive, rerun it manually with plain `log2timeline`:
+
+```bash
+python -m processing.cli linux-log2timeline /path/to/archive.zip --env-file .timesketch_env
+```
+
+This helper claims the archive, runs `log2timeline`, and uploads the resulting timeline via OpenSearch while keeping the same shared tracker.
