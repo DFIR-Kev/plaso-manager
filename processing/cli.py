@@ -146,6 +146,7 @@ def main() -> None:
         description=args.description,
     )
   elif args.command == "uploader":
+    print(f"[DEBUG] Uploader command: {args.uploader_command}")
     if args.uploader_command == "directory":
       run_uploader_directory(
         env_file=args.env_file,
@@ -164,6 +165,7 @@ def main() -> None:
         force=args.force,
       )
     elif args.uploader_command == "file":
+      print(f"[DEBUG] File upload: {args.file}")
       run_uploader_file(
         env_file=args.env_file,
         file_path=args.file,
