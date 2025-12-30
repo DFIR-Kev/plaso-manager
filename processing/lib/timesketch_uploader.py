@@ -255,20 +255,26 @@ class TimesketchUploader:
     print("[cmd] " + " ".join(shlex.quote(part) for part in cmd))
     try:
       subprocess.run(cmd, check=True)
+      print(f"[+] Timesketch upload completed for {file_path.name}")
 
       # Check if file was uploaded from expected location
       from_expected = None
       sketch_info = self.get_sketch_info(sketch)
       if sketch_info and sketch_info[1]:
         from_expected = relative_path.startswith(sketch_info[1])
+        print(f"[+] Location check: {relative_path} vs {sketch_info[1]} -> {'yes' if from_expected else 'no'}")
 
       self._record_upload(relative_path, name, sketch, from_expected)
+      print(f"[+] Recorded upload in tracking file")
       return True
     except subprocess.CalledProcessError as exc:  # pragma: no cover
       LOGGER.error("Timesketch CLI upload failed for %s", file_path)
       raise RuntimeError(
           f"timesketch_importer failed (exit={exc.returncode}). See terminal output."
       ) from exc
+    except Exception as e:
+      print(f"[!] Unexpected error after upload: {e}")
+      raise
 
   def upload_directory(
     self,
