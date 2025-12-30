@@ -247,7 +247,7 @@ def process_ize(
         ize_path.unlink()
       return True
 
-    timeline_label = f"{artifact_display}-plaso"
+    timeline_label = f"{normalize_plaso_artifact(artifact_display)}-plaso"
     storage_path = env.temp_root / safe_artifact / f"{safe_artifact}.plaso"
     ingest_bodyfile(storage_path, bodyfile, env, runner)
     storage = run_log2timeline(
@@ -513,7 +513,8 @@ def run_tagging_pass(
   tag_args = [
       "--analysis",
       "tagging",
-      f"--tagging-file={tag_path}",
+      "--tagging-file",
+      str(tag_path),
       "-o",
       "null",
   ]
@@ -649,7 +650,8 @@ def convert_jsonl(
 
 
 def backup_plaso(storage: Path, artifact: str, paths, dry_run: bool) -> Path:
-  final_plaso = paths.plaso_dir / f"{artifact}.plaso"
+  safe_artifact = normalize_plaso_artifact(artifact)
+  final_plaso = paths.plaso_dir / f"{safe_artifact}.plaso"
   if dry_run:
     return final_plaso
   paths.plaso_dir.mkdir(parents=True, exist_ok=True)
@@ -667,7 +669,8 @@ def backup_converted_jsonl(
   if converted_iso is None:
     return None
   final_iso_dir = paths.json_dir
-  final_iso = final_iso_dir / f"{artifact}-iso.jsonl"
+  safe_artifact = normalize_plaso_artifact(artifact)
+  final_iso = final_iso_dir / f"{safe_artifact}-iso.jsonl"
   final_iso_gz = final_iso.with_suffix(".jsonl.gz")
   if dry_run:
     return final_iso_gz
@@ -796,6 +799,17 @@ def _sanitize_identifier(value: str) -> str:
   return safe or "case"
 
 
+def normalize_plaso_artifact(name: str) -> str:
+  """Normalize artifact names for Plaso outputs."""
+  cleaned = name
+  if cleaned.lower().startswith("uac-"):
+    cleaned = cleaned[4:]
+  if cleaned.endswith(".tar"):
+    cleaned = cleaned[:-4]
+  cleaned = cleaned.strip("-_")
+  return cleaned or name
+
+
 def _make_stage_name(base: str, hint: str) -> str:
   digest = hashlib.sha1(hint.encode("utf-8")).hexdigest()[:8]
   return f"{base}-{digest}" if digest else base
@@ -862,7 +876,7 @@ def run_pipeline(
   tracker = StateTracker(paths.state_dir / "windows_pipeline.json")
   hayabusa_tracker = None
   if not env.windows_skip_hayabusa:
-    hayabusa_tracker = StateTracker(paths.state_dir / "windows_hayabusa.json")
+    hayabusa_tracker = StateTracker(paths.state_dir / "hayabusa_pipeline.json")
 
   if sync_s3:
     stage_from_s3(env, paths, dry_run, tracker)

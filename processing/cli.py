@@ -259,23 +259,34 @@ def process_single(
       api_helper.refresh_auth()
     paths = build_windows_paths(env)
     ensure_windows_dirs(paths)
-    tracker = StateTracker(paths.state_dir / "windows_manual.json")
+    tracker = StateTracker(paths.state_dir / "windows_pipeline.json")
     hayabusa_tracker = None
     if not env.windows_skip_hayabusa:
-      hayabusa_tracker = StateTracker(paths.state_dir / "windows_hayabusa.json")
-    if process_windows_archive(
-        archive,
-        env,
-        paths,
-        runner,
-        uploader,
-        dry_run,
-        hayabusa_tracker,
-        api_helper=api_helper,
-        use_jsonl_upload=use_jsonl_upload,
-        produce_jsonl=produce_jsonl,
-    ):
-      tracker.mark_processed(archive.name)
+      hayabusa_tracker = StateTracker(paths.state_dir / "hayabusa_pipeline.json")
+    claimed = False
+    if not dry_run:
+      if not tracker.claim(archive.name):
+        print(f"{archive.name} is currently being processed by another worker; try again later.")
+        return
+      claimed = True
+    try:
+      if process_windows_archive(
+          archive,
+          env,
+          paths,
+          runner,
+          uploader,
+          dry_run,
+          hayabusa_tracker,
+          api_helper=api_helper,
+          use_jsonl_upload=use_jsonl_upload,
+          produce_jsonl=produce_jsonl,
+      ):
+        if not dry_run:
+          tracker.mark_processed(archive.name)
+    finally:
+      if claimed:
+        tracker.release(archive.name)
   else:
     upload_enabled = not (dry_run or no_upload)
     produce_jsonl = env.jsonl_export_only
@@ -286,19 +297,30 @@ def process_single(
       api_helper.refresh_auth()
     paths = build_linux_paths(env)
     ensure_linux_dirs(paths)
-    tracker = StateTracker(paths.state_dir / "linux_manual.json")
-    if process_linux_archive(
-        archive,
-        env,
-        paths,
-        runner,
-        dry_run,
-        api_helper=api_helper,
-        upload_enabled=upload_enabled,
-        produce_jsonl=produce_jsonl,
-        mode="ptt",
-    ):
-      tracker.mark_processed(archive.name)
+    tracker = StateTracker(paths.state_dir / "linux_pipeline.json")
+    claimed = False
+    if not dry_run:
+      if not tracker.claim(archive.name):
+        print(f"{archive.name} is currently being processed by another worker; try again later.")
+        return
+      claimed = True
+    try:
+      if process_linux_archive(
+          archive,
+          env,
+          paths,
+          runner,
+          dry_run,
+          api_helper=api_helper,
+          upload_enabled=upload_enabled,
+          produce_jsonl=produce_jsonl,
+          mode="ptt",
+      ):
+        if not dry_run:
+          tracker.mark_processed(archive.name)
+    finally:
+      if claimed:
+        tracker.release(archive.name)
 
 
 def run_linux_log2timeline(
@@ -319,7 +341,7 @@ def run_linux_log2timeline(
     api_helper.refresh_auth()
   paths = build_linux_paths(env)
   ensure_linux_dirs(paths)
-  tracker = StateTracker(paths.state_dir / "linux_log2timeline.json")
+  tracker = StateTracker(paths.state_dir / "linux_pipeline.json")
   if not archive.exists():
     print(f"Archive {archive} does not exist.", file=sys.stderr)
     return

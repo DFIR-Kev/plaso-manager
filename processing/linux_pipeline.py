@@ -23,6 +23,7 @@ from .windows_pipeline import (
     backup_plaso,
     convert_jsonl,
     gzip_jsonl,
+    normalize_plaso_artifact,
     run_log2timeline,
     run_psort,
     run_psort_opensearch,
@@ -336,6 +337,7 @@ def process_archive(
           extract_dir = env.temp_root / tarball.stem
           working_dir = extract_tarball(tarball, extract_dir)
         storage: Optional[Path] = None
+        artifact_label = normalize_plaso_artifact(tarball.stem)
         ptt_output_dir: Optional[Path] = None
         if mode == "ptt":
           storage = run_ptt(working_dir, tarball.stem, env, runner)
@@ -373,9 +375,9 @@ def process_archive(
             tag_file=env.tag_file_linux,
             tagging_enabled=env.tagging_linux_enabled,
         )
-        plaso_copy = backup_plaso(storage, tarball.stem, paths, dry_run)
+        plaso_copy = backup_plaso(storage, artifact_label, paths, dry_run)
 
-        timeline_label = tarball.stem
+        timeline_label = artifact_label
         converted_iso: Optional[Path] = None
         jsonl_path: Optional[Path] = None
         iso_gz: Optional[Path] = None
@@ -386,7 +388,7 @@ def process_archive(
           LOGGER.info("Running psort (json_line) for %s", tarball.stem)
           jsonl_path = run_psort(
               storage=storage,
-              artifact=tarball.stem,
+              artifact=artifact_label,
               env=env,
               runner=runner,
               tag_file=env.tag_file_linux,
@@ -399,7 +401,7 @@ def process_archive(
           LOGGER.info("Gzipping jsonl for %s", tarball.stem)
           iso_gz = gzip_jsonl(jsonl_path, dry_run)
           LOGGER.info("Backing up jsonl for %s", tarball.stem)
-          json_backup = backup_converted_jsonl(jsonl_path, iso_gz, tarball.stem, paths, dry_run)
+          json_backup = backup_converted_jsonl(jsonl_path, iso_gz, artifact_label, paths, dry_run)
           cleanup_temp(jsonl_path, None, iso_gz, dry_run)
         if upload_enabled and not dry_run:
           if api_helper is None:
