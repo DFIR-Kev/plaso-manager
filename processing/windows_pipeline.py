@@ -57,6 +57,12 @@ def ensure_dirs(paths: WindowsPaths) -> None:
 
 
 def stage_from_s3(env, paths: WindowsPaths, dry_run: bool, tracker: StateTracker) -> List[Path]:
+  if env.s3_sync_destination:
+    LOGGER.info(
+        "TS_S3_SYNC_DEST is set (%s); assuming local mirror is handled separately. Skipping S3 download stage.",
+        env.s3_sync_destination,
+    )
+    return []
   if not env.windows_bucket or not env.windows_prefix:
     return []
   watcher = S3Watcher(

@@ -91,6 +91,10 @@ class ProcessingEnv:
   opensearch_flush_interval: Optional[int] = None
   opensearch_timeout: Optional[int] = None
   jsonl_export_only: bool = False
+  s3_sync_bucket: Optional[str] = None
+  s3_sync_prefix: Optional[str] = None
+  s3_sync_destination: Optional[Path] = None
+  s3_sync_state_file: Optional[Path] = None
 
   @property
   def headers(self) -> Dict[str, str]:
@@ -242,6 +246,10 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       opensearch_flush_interval=_parse_int(get("TS_OPENSEARCH_FLUSH_INTERVAL")),
       opensearch_timeout=_parse_int(get("TS_OPENSEARCH_TIMEOUT")),
       jsonl_export_only=_parse_bool(get("TS_JSONL_EXPORT_ONLY"), False),
+      s3_sync_bucket=get("TS_S3_SYNC_BUCKET"),
+      s3_sync_prefix=get("TS_S3_SYNC_PREFIX"),
+      s3_sync_destination=_optional_path(get("TS_S3_SYNC_DEST")),
+      s3_sync_state_file=_optional_path(get("TS_S3_SYNC_STATE")),
   )
 
 

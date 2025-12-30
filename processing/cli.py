@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from .lib import CommandRunner, TimesketchApiHelper, TimesketchUploader, load_env
+from .lib import CommandRunner, S3Watcher, TimesketchApiHelper, TimesketchUploader, load_env
 from .lib.state_tracker import StateTracker
 from .windows_pipeline import (
     build_paths as build_windows_paths,
@@ -104,6 +104,14 @@ def main() -> None:
   tracked_parser = uploader_subparsers.add_parser("tracked", help="Show tracked uploads.")
   tracked_parser.add_argument("--csv", action="store_true", help="Output as CSV.")
 
+  sync_parser = subparsers.add_parser("sync-s3", help="Mirror an S3 prefix locally.")
+  sync_parser.add_argument("--env-file", default=None)
+  sync_parser.add_argument("--bucket", default=None, help="S3 bucket name (overrides env).")
+  sync_parser.add_argument("--prefix", default=None, help="Prefix/pseudo-folder within the bucket.")
+  sync_parser.add_argument("--destination", type=Path, default=None, help="Local destination root directory.")
+  sync_parser.add_argument("--state-file", type=Path, default=None, help="Override state file path.")
+  sync_parser.add_argument("--prune", action="store_true", help="Remove local files no longer present in S3.")
+
   args = parser.parse_args()
 
   if args.command == "watch-windows":
@@ -182,6 +190,15 @@ def main() -> None:
       )
     elif args.uploader_command == "tracked":
       show_tracked_uploads(args.csv)
+  elif args.command == "sync-s3":
+    run_s3_sync(
+        env_file=args.env_file,
+        bucket=args.bucket,
+        prefix=args.prefix,
+        destination=args.destination,
+        state_file=args.state_file,
+        prune=args.prune,
+    )
 
 
 def run_watch_loop(
@@ -216,20 +233,17 @@ def process_single(
 ) -> None:
   env = load_env(env_file)
   runner = CommandRunner(dry_run=dry_run)
-  uploader = None if no_upload or dry_run else TimesketchUploader(env)
   upload_mode = (env.upload_mode or "opensearch_ts").lower()
-  use_jsonl_upload = no_upload or dry_run or upload_mode != "opensearch_ts"
-  produce_jsonl = use_jsonl_upload or env.jsonl_export_only
-  if pipeline == "windows":
-    validate_windows_prereqs(env, produce_jsonl, use_jsonl_upload)
-  else:
-    validate_linux_prereqs(env, produce_jsonl, use_jsonl_upload)
-  api_helper = None
-  if not use_jsonl_upload:
-    api_helper = TimesketchApiHelper(env)
-    api_helper.refresh_auth()
 
   if pipeline == "windows":
+    uploader = None if no_upload or dry_run else TimesketchUploader(env)
+    use_jsonl_upload = no_upload or dry_run or upload_mode != "opensearch_ts"
+    produce_jsonl = use_jsonl_upload or env.jsonl_export_only
+    validate_windows_prereqs(env, produce_jsonl, use_jsonl_upload)
+    api_helper = None
+    if not use_jsonl_upload:
+      api_helper = TimesketchApiHelper(env)
+      api_helper.refresh_auth()
     paths = build_windows_paths(env)
     ensure_windows_dirs(paths)
     tracker = StateTracker(paths.state_dir / "windows_manual.json")
@@ -250,6 +264,13 @@ def process_single(
     ):
       tracker.add(archive.name)
   else:
+    produce_jsonl = env.jsonl_export_only or upload_mode != "opensearch_ts"
+    upload_enabled = not (dry_run or no_upload)
+    validate_linux_prereqs(env, produce_jsonl, upload_enabled)
+    api_helper = None
+    if upload_enabled:
+      api_helper = TimesketchApiHelper(env)
+      api_helper.refresh_auth()
     paths = build_linux_paths(env)
     ensure_linux_dirs(paths)
     tracker = StateTracker(paths.state_dir / "linux_manual.json")
@@ -258,10 +279,9 @@ def process_single(
         env,
         paths,
         runner,
-        uploader,
         dry_run,
         api_helper=api_helper,
-        use_jsonl_upload=use_jsonl_upload,
+        upload_enabled=upload_enabled,
         produce_jsonl=produce_jsonl,
     ):
       tracker.add(archive.name)
@@ -395,6 +415,41 @@ def run_uploader_all_sketches(
 
   print(f"\n🎉 Completed processing {len(sketches_with_paths)} sketches")
   print(f"   Total files uploaded: {total_uploaded}")
+
+
+def run_s3_sync(
+    *,
+    env_file: Optional[str],
+    bucket: Optional[str],
+    prefix: Optional[str],
+    destination: Optional[Path],
+    state_file: Optional[Path],
+    prune: bool,
+) -> None:
+  env = load_env(env_file)
+  resolved_bucket = bucket or env.s3_sync_bucket or env.windows_bucket
+  if not resolved_bucket:
+    print("Error: specify --bucket or set TS_S3_SYNC_BUCKET.", file=sys.stderr)
+    sys.exit(1)
+
+  resolved_prefix = prefix or env.s3_sync_prefix
+  if not resolved_prefix:
+    print("Error: specify --prefix or set TS_S3_SYNC_PREFIX.", file=sys.stderr)
+    sys.exit(1)
+
+  resolved_destination = Path(destination or env.s3_sync_destination or env.windows_watch_dir)
+  resolved_destination = resolved_destination.expanduser()
+
+  default_state = env.s3_sync_state_file or (env.data_root / "state" / "s3_sync.json")
+  resolved_state = Path(state_file or default_state).expanduser()
+
+  watcher = S3Watcher(
+      bucket=resolved_bucket,
+      prefix=resolved_prefix,
+      state_file=resolved_state,
+  )
+  synced = watcher.sync_prefix(resolved_destination, prune=prune)
+  print(f"Synced {len(synced)} file(s) into {resolved_destination}")
 
 
 def show_tracked_uploads(csv_output: bool) -> None:

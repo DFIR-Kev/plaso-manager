@@ -36,3 +36,17 @@ For detailed installation instructions, setup steps, and configuration guides, p
 
 * **Credentials**: Run `./timesketch/k8s/get-osdfir-creds.sh` to reveal default passwords.
 * **Config Updates**: Run `./timesketch/k8s/render-timesketch-configmap.sh` to apply changes to `timesketch.conf` and restart services.
+
+## S3 Artifact Mirroring
+
+Use the `sync-s3` command to mirror the Velociraptor acquisition bucket locally before running the pipelines:
+
+```bash
+python -m processing.cli sync-s3 \
+  --env-file .timesketch_env \
+  --bucket fcishare \
+  --prefix users/kaseya/incoming/velo \
+  --destination /mnt/timesketch_data/aws_sync
+```
+
+The watcher preserves the full prefix structure (e.g., `users/kaseya/incoming/velo/p2acquisitions`) under `/mnt/timesketch_data/aws_sync`, so the Linux and Windows pipelines can operate entirely from the local filesystem. Rerun the sync periodically (e.g., a few times per day) to pull down new acquisitions. Use `--prune` to remove files that no longer exist in S3 if desired.

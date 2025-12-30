@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
 
-from .lib import CommandRunner, S3Watcher, TimesketchApiHelper, TimesketchUploader, load_env
+from .lib import CommandRunner, S3Watcher, TimesketchApiHelper, load_env
 from .lib.state_tracker import StateTracker
 from .lib.subprocess_utils import ensure_exists
 from .lib.subprocess_utils import CommandError
@@ -62,6 +62,12 @@ def ensure_dirs(paths: LinuxPaths) -> None:
 
 
 def stage_from_s3(env, paths: LinuxPaths, dry_run: bool) -> List[Path]:
+  if env.s3_sync_destination:
+    LOGGER.info(
+        "TS_S3_SYNC_DEST is set (%s); assuming local mirror is handled separately. Skipping S3 download stage.",
+        env.s3_sync_destination,
+    )
+    return []
   if not env.linux_bucket or not env.linux_prefix:
     return []
   watcher = S3Watcher(
@@ -290,11 +296,10 @@ def process_archive(
     env,
     paths: LinuxPaths,
     runner: CommandRunner,
-    uploader: Optional[TimesketchUploader],
     dry_run: bool,
     *,
     api_helper: Optional[TimesketchApiHelper] = None,
-    use_jsonl_upload: bool = True,
+    upload_enabled: bool = True,
     produce_jsonl: bool = True,
     tracker: Optional[StateTracker] = None,
 ) -> bool:
@@ -384,39 +389,29 @@ def process_archive(
           iso_gz = gzip_jsonl(jsonl_path, dry_run)
           LOGGER.info("Backing up jsonl for %s", tarball.stem)
           json_backup = backup_converted_jsonl(jsonl_path, iso_gz, tarball.stem, paths, dry_run)
-          if use_jsonl_upload and uploader and not dry_run:
-            if target_sketch_id is None:
-              target_sketch_id = _require_linux_sketch_id(env)
-            LOGGER.info("Uploading jsonl for %s to sketch %s", tarball.stem, target_sketch_id)
-            uploader.upload_file(
-                iso_gz or jsonl_path,
-                data_type="jsonl",
-                timeline_name=timeline_label,
-                description="Linux plaso timeline",
-                sketch_id=target_sketch_id,
-            )
           cleanup_temp(jsonl_path, None, iso_gz, dry_run)
-        if not use_jsonl_upload:
-          if dry_run:
-            print(f"[dry-run] Would register OpenSearch timeline for {tarball.stem}")
-          else:
-            if api_helper is None:
-              raise ValueError("TimesketchApiHelper is required for OpenSearch uploads.")
-            target_sketch_id = target_sketch_id or _require_linux_sketch_id(env)
-            registration = api_helper.register_opensearch_timeline(
-                sketch_id=target_sketch_id,
-                timeline_name=timeline_label,
-            )
-            run_psort_opensearch(
-                storage=storage,
-                env=env,
-                runner=runner,
-                registration=registration,
-                tag_file=env.tag_file_linux,
-                tagging_enabled=env.tagging_linux_enabled,
-                run_tagging=False,
-            )
-            api_helper.mark_index_ready(registration.searchindex_id)
+        if upload_enabled and not dry_run:
+          if api_helper is None:
+            raise ValueError("TimesketchApiHelper is required for OpenSearch uploads.")
+          target_sketch_id = target_sketch_id or _require_linux_sketch_id(env)
+          registration = api_helper.register_opensearch_timeline(
+              sketch_id=target_sketch_id,
+              timeline_name=timeline_label,
+          )
+          run_psort_opensearch(
+              storage=storage,
+              env=env,
+              runner=runner,
+              registration=registration,
+              tag_file=env.tag_file_linux,
+              tagging_enabled=env.tagging_linux_enabled,
+              run_tagging=False,
+          )
+          api_helper.mark_index_ready(registration.searchindex_id)
+        elif dry_run:
+          print(f"[dry-run] Would register OpenSearch timeline for {tarball.stem}")
+        else:
+          LOGGER.info("Skipping Timesketch upload for %s; uploads disabled.", tarball.stem)
 
         # Persist ptt.sh outputs for reference, excluding the plaso storage under timeline-l2t.
         if ptt_output_dir:
@@ -427,7 +422,7 @@ def process_archive(
           outputs_ok = True
           if not plaso_copy or not plaso_copy.exists():
             outputs_ok = False
-          if use_jsonl_upload:
+          if produce_jsonl:
             if not json_backup or not json_backup.exists():
               outputs_ok = False
           if not outputs_ok:
@@ -485,7 +480,7 @@ def _require_linux_sketch_id(env) -> int:
 def validate_linux_prereqs(
     env,
     produce_jsonl: bool,
-    use_jsonl_upload: bool,
+    upload_enabled: bool,
 ) -> None:
   issues: List[str] = []
 
@@ -509,7 +504,7 @@ def validate_linux_prereqs(
         "Set TS_LINUX_TAG_FILE to a valid tagging file.",
     )
 
-  if not use_jsonl_upload:
+  if upload_enabled:
     _check_path(
         env.opensearch_mappings,
         "OpenSearch mappings file",
@@ -534,16 +529,14 @@ def run_pipeline(
   paths = build_paths(env)
   ensure_dirs(paths)
   upload_mode = (env.upload_mode or "opensearch_ts").lower()
-  use_jsonl_upload = no_upload or dry_run or upload_mode != "opensearch_ts"
-  produce_jsonl = use_jsonl_upload or env.jsonl_export_only
+  upload_enabled = not (dry_run or no_upload)
+  produce_jsonl = env.jsonl_export_only or upload_mode != "opensearch_ts"
   runner = CommandRunner(dry_run=dry_run)
-  validate_linux_prereqs(env, produce_jsonl, use_jsonl_upload)
-  # uploader = None if no_upload or dry_run else TimesketchUploader(env)
-  # Skip Timesketch CLI uploads for the Linux pipeline; rely on OpenSearch or JSONL backup only.
-  uploader = None
+  validate_linux_prereqs(env, produce_jsonl, upload_enabled)
   api_helper = None
-  if not use_jsonl_upload:
+  if upload_enabled:
     api_helper = TimesketchApiHelper(env)
+    api_helper.refresh_auth()
 
   if sync_s3:
     stage_from_s3(env, paths, dry_run)
@@ -563,10 +556,9 @@ def run_pipeline(
         env,
         paths,
         runner,
-        uploader,
         dry_run,
         api_helper=api_helper,
-        use_jsonl_upload=use_jsonl_upload,
+        upload_enabled=upload_enabled,
         produce_jsonl=produce_jsonl,
         tracker=tracker,
     ):
