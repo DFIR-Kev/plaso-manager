@@ -275,7 +275,7 @@ def process_single(
         use_jsonl_upload=use_jsonl_upload,
         produce_jsonl=produce_jsonl,
     ):
-      tracker.add(archive.name)
+      tracker.mark_processed(archive.name)
   else:
     upload_enabled = not (dry_run or no_upload)
     produce_jsonl = env.jsonl_export_only
@@ -298,7 +298,7 @@ def process_single(
         produce_jsonl=produce_jsonl,
         mode="ptt",
     ):
-      tracker.add(archive.name)
+      tracker.mark_processed(archive.name)
 
 
 def run_linux_log2timeline(
