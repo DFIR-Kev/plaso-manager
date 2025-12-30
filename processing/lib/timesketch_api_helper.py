@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import os
 import re
-import secrets
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -187,13 +186,14 @@ class TimesketchApiHelper:
 
   @staticmethod
   def _generate_index_name(timeline_name: str) -> str:
-    base = timeline_name.lower()
+    base = (timeline_name or "").strip().lower()
+    if base.startswith("uac-"):
+      base = base[4:]
     base = re.sub(r"[^a-z0-9]+", "-", base).strip("-")
     if not base:
       base = "timeline"
-    suffix = secrets.token_hex(4)
-    candidate = f"{base[:40]}-{suffix}"
-    return candidate
+    # Keep names reasonably short for OpenSearch while remaining deterministic.
+    return base[:80]
 
   def refresh_auth(self) -> None:
     """Previously forced an auth reset; now a no-op to avoid prompts."""
