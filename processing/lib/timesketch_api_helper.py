@@ -47,6 +47,7 @@ class TimelineRegistration:
 class TimesketchApiHelper:
   """Wrapper around timesketch_api_client for OpenSearch uploads."""
 
+
   def __init__(self, env: ProcessingEnv) -> None:
     if ts_client is None or ts_config is None:  # pragma: no cover - handled during execution
       raise RuntimeError(
@@ -56,6 +57,11 @@ class TimesketchApiHelper:
 
     self.env = env
     self._client: Optional[ts_client.TimesketchApi] = None
+
+
+  def get_client(self):
+    """Return an authenticated Timesketch API client."""
+    return self._ensure_client()
 
   def register_opensearch_timeline(
       self,

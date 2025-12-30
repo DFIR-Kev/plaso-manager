@@ -15,13 +15,15 @@ source ~/tscli/bin/activate
 
 # Interactive (prompts for password via timesketch_api_client)
 python3 processing/tools/reset_timesketch_auth.py \
---host-uri https://timesketch.10.19.160.54.sslip.io \
---username timesketch
+--host-uri https://timesketch.fcilabs.com \
+--username timesketch \
+--verify
 
 # Non-interactive (password supplied via env var)
 TS_PASSWORD='supersecret' python3 processing/tools/reset_timesketch_auth.py \
---host-uri https://timesketch.10.19.160.54.sslip.io \
+--host-uri https://timesketch.fcilabs.com \
 --username timesketch \
+--verify \
 --password-env-var TS_PASSWORD
 deactivate
 """

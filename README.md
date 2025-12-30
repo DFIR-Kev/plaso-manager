@@ -20,11 +20,11 @@ The deployment is distributed across 3 nodes to optimize performance and resourc
 
 | Service | URL | Description |
 |---------|-----|-------------|
-| **Timesketch** | <http://timesketch.10.19.160.54.sslip.io/> | Collaborative forensic timeline analysis. |
-| **OpenRelik** | <https://openrelik.10.19.160.63.sslip.io/> | Artifact processing pipeline and workflow manager. |
-| **Rancher** | <https://rancher.10.19.160.54.sslip.io/> | Kubernetes cluster management dashboard. |
+| **Timesketch** | <https://timesketch.fcilabs.com/> | Collaborative forensic timeline analysis. |
+| **OpenRelik** | <https://openrelik.fcilabs.com/> | Artifact processing pipeline and workflow manager. |
+| **Rancher** | <https://rancher.fcilabs.com/> | Kubernetes cluster management dashboard. |
 
-*Note: URLs are based on `sslip.io` wildcard DNS resolving to the specific node IPs.*
+*Note: Services are accessible via SSL-enabled domain names.*
 
 ## Deployment
 

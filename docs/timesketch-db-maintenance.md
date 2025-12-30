@@ -56,7 +56,7 @@ Context: Timesketch timelines are OpenSearch indices tracked in Postgres. When a
 
   ```bash
   OS=$(mktemp); DB=$(mktemp)
-  curl -s "http://10.19.160.54:9200/_cat/indices?h=index" | sed '/^\\./d' | sort > $OS
+  curl -s "https://opensearch.fcilabs.com/_cat/indices?h=index" | sed '/^\\./d' | sort > $OS
   kubectl -n osdfir exec timesketch-poc-timesketch-postgres-0 -- \
     psql -U postgres -d timesketch -A -t -c "select index_name from searchindex" | sort > $DB
   comm -23 $OS $DB
@@ -143,8 +143,8 @@ curl -XDELETE "http://<OPENSEARCH_HOST>:9200/INDEX_TWO"
 3) Identify closed or empty indices in OpenSearch
 
    ```bash
-   curl -s "http://10.19.160.54:9200/_cat/indices?v" | awk '$2=="close"{print $3}'
-   curl -s "http://10.19.160.54:9200/_cat/indices?v" | awk '$3 !~ /^\\./ && $6=="0"{print $3}'
+   curl -s "https://opensearch.fcilabs.com/_cat/indices?v" | awk '$2=="close"{print $3}'
+   curl -s "https://opensearch.fcilabs.com/_cat/indices?v" | awk '$3 !~ /^\\./ && $6=="0"{print $3}'
    ```
 
    Why: Closed or 0-doc indices are stale/missing and cause UI/ingest errors if still referenced.
@@ -174,7 +174,7 @@ curl -XDELETE "http://<OPENSEARCH_HOST>:9200/INDEX_TWO"
 6) Delete the corresponding OpenSearch indices
 
    ```bash
-   curl -XDELETE "http://10.19.160.54:9200/<INDEX_NAME>"
+   curl -XDELETE "https://opensearch.fcilabs.com/<INDEX_NAME>"
    ```
 
    Why: Free storage and avoid recreate conflicts (`resource_already_exists_exception`).
@@ -203,7 +203,7 @@ curl -XDELETE "http://<OPENSEARCH_HOST>:9200/INDEX_TWO"
 
      ```bash
      OS=$(mktemp); DB=$(mktemp)
-     curl -s "http://10.19.160.54:9200/_cat/indices?h=index" | sed '/^\\./d' | sort > $OS
+     curl -s "https://opensearch.fcilabs.com/_cat/indices?h=index" | sed '/^\\./d' | sort > $OS
      kubectl -n osdfir exec timesketch-poc-timesketch-postgres-0 -- \
        psql -U postgres -d timesketch -A -t -c "select index_name from searchindex" | sort > $DB
      comm -23 $OS $DB
@@ -265,7 +265,7 @@ NULL_IDX=$(
 )
 
 # Fetch OpenSearch index list once
-curl -s "http://10.19.160.54:9200/_cat/indices?h=index,status,docs.count" > /tmp/os_cat.txt
+curl -s "https://opensearch.fcilabs.com/_cat/indices?h=index,status,docs.count" > /tmp/os_cat.txt
 
 # Show status + doc count for each unassigned index
 for idx in $NULL_IDX; do
@@ -330,7 +330,7 @@ psql -v ON_ERROR_STOP=1 -U postgres -d timesketch -c "
 
 ```bash
 OS=$(mktemp); DB=$(mktemp)
-curl -s "http://10.19.160.54:9200/_cat/indices?h=index" | sed '/^\./d' | sort > $OS
+curl -s "https://opensearch.fcilabs.com/_cat/indices?h=index" | sed '/^\./d' | sort > $OS
 kubectl -n osdfir exec timesketch-poc-timesketch-postgres-0 -- \
   psql -U postgres -d timesketch -A -t -c "select index_name from searchindex" | sort > $DB
 
@@ -342,14 +342,14 @@ for idx in $(comm -23 $OS $DB); do
   case "$idx" in
     .plugins-*|.tasks|top_queries-*) continue ;;
   esac
-  curl -XDELETE "http://10.19.160.54:9200/$idx"
+  curl -XDELETE "https://opensearch.fcilabs.com/$idx"
 done
 ```
 
 ### 6) Optional: map closed indices to sketches (host + pod)
 
 ```bash
-CLOSED=$(curl -s "http://10.19.160.54:9200/_cat/indices?h=index,status" | awk '$2=="close"{print $1}')
+CLOSED=$(curl -s "https://opensearch.fcilabs.com/_cat/indices?h=index,status" | awk '$2=="close"{print $1}')
 if [ -n "$CLOSED" ]; then
   CLOSED_LIST=$(printf "'%s'," $CLOSED | sed 's/,$//')
   kubectl -n osdfir exec timesketch-poc-timesketch-postgres-0 -- \

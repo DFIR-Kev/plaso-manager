@@ -1,6 +1,6 @@
 # Timesketch processing environment
 
-TS_TIMESKETCH_URL="https://timesketch.10.19.160.54.sslip.io"
+TS_TIMESKETCH_URL="https://timesketch.fcilabs.com"
 TS_TIMESKETCH_USERNAME="timesketch"
 TS_TIMESKETCH_PASSWORD="5HulFi2H7OMKHh1G"
 TS_PASSWORD="5HulFi2H7OMKHh1G"
@@ -42,7 +42,7 @@ TS_CONVERTER_SCRIPT="processing/tools/convert_plaso_timestamps.py"
 
 TS_SKIP_VELOCIRAPTOR="false"
 TS_HAYABUSA_RULES=""
-TS_TIMESKETCH_VERIFY_SSL="false"
+TS_TIMESKETCH_VERIFY_SSL="true"
 
 ## Log2timeline defaults
 
@@ -59,10 +59,10 @@ TS_L2T_FILTER_FILE=""
 TS_UPLOAD_MODE="opensearch_ts"
 # Force JSONL export/GZIP even when uploading via OpenSearch (no JSONL upload)
 TS_JSONL_EXPORT_ONLY="true"
-TS_OPENSEARCH_HOST="10.19.160.64"
-TS_OPENSEARCH_PORT="30920"
-TS_OPENSEARCH_USE_SSL="false"
-TS_OPENSEARCH_VERIFY_CERTS="false"
+TS_OPENSEARCH_HOST="opensearch.fcilabs.com"
+TS_OPENSEARCH_PORT="443"
+TS_OPENSEARCH_USE_SSL="true"
+TS_OPENSEARCH_VERIFY_CERTS="true"
 TS_OPENSEARCH_USER=""
 TS_OPENSEARCH_PASSWORD=""
 TS_OPENSEARCH_MAPPINGS="/etc/timesketch/plaso.mappings"

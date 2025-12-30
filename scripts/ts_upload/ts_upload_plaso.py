@@ -1,23 +1,17 @@
 from __future__ import annotations
 
-# 10.19.160.54    dal1fr-timesketch0  (Node IP)
-# 10.19.160.64    dal1fr-timesketch1  (Node IP)
-# 10.42.1.7       dal1fr-timesketch1  (opensearch pod IP)
-# 10.19.160.63    dal1fr-timesketch2  (Node IP)
-# 10.42.2.102     dal1fr-timesketch2  (opensearch pod IP)
-
 # Required environment (can be set in .timesketch_env or exported in shell):
-#   export TS_TIMESKETCH_URL="https://timesketch.10.19.160.54.sslip.io"
+#   export TS_TIMESKETCH_URL="https://timesketch.fcilabs.com"
 #   export TS_TIMESKETCH_USERNAME="timesketch"
 #   export TS_TIMESKETCH_PASSWORD="***"  # or TS_TIMESKETCH_TOKEN
 #   export TS_TIMESKETCH_AUTH_MODE="userpass"         # or token
 #   export TS_WINDOWS_SKETCH_ID="12"                  # or TS_OTHER_SKETCH_ID="13"; this script uploads to one sketch per run
-#   export TS_OPENSEARCH_HOST="10.19.160.63"          # stable NodePort host (timesketch1)
-#   export TS_OPENSEARCH_PORT="30920"                 # NodePort for OpenSearch
+#   export TS_OPENSEARCH_HOST="opensearch.fcilabs.com"
+#   export TS_OPENSEARCH_PORT="443"                   # HTTPS port
 #   export TS_OPENSEARCH_MAPPINGS="scripts/ts_upload/opensearch.mappings"
 # Optional:
-#   export TS_OPENSEARCH_USE_SSL="false"
-#   export TS_OPENSEARCH_VERIFY_CERTS="false"
+#   export TS_OPENSEARCH_USE_SSL="true"
+#   export TS_OPENSEARCH_VERIFY_CERTS="true"
 #   export TS_OPENSEARCH_TIMEOUT="60"
 #   export TS_OPENSEARCH_FLUSH_INTERVAL="5000"
 #   export TS_L2T_STATUS_VIEW="linear"
