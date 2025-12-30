@@ -223,10 +223,8 @@ class TimesketchUploader:
     sketch = self._require_sketch_id(sketch_id)
     clean_name = self._clean_timeline_name(file_path.name)
 
-    # Use sketch mapping for timeline name if available and no explicit name provided
-    mapped_tuple = SKETCH_MAPPING.get(sketch) if not timeline_name else None
-    mapped_name = mapped_tuple[0] if mapped_tuple else None
-    name = timeline_name or mapped_name or clean_name
+    # Default timeline name to cleaned file name unless explicitly overridden
+    name = timeline_name or clean_name
 
     cmd = [self.cli_path]
     if self.env.timesketch_cli_debug:
