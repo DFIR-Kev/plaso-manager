@@ -176,16 +176,19 @@ class TimesketchUploader:
 
     return name or "unnamed_timeline"
 
-  def _is_in_project_root(self, relative_path: str) -> bool:
+  def _is_in_project_root(self, path_str: str) -> bool:
     """Check if file is in a project root directory (should not be uploaded)."""
-    # Project roots that should not be uploaded from (relative to /mnt/timesketch_data)
+    # Project roots that should not be uploaded from
     project_roots = ["/mnt/timesketch_data/linux_4_plaso", "/mnt/timesketch_data/windows_9_plaso"]
 
     for root in project_roots:
       # Check if file is directly in the root (e.g., /mnt/timesketch_data/linux_4_plaso/file.plaso)
       # Should be in subdirectory (e.g., /mnt/timesketch_data/linux_4_plaso/AudIT/file.plaso)
-      if relative_path.startswith(root + "/") and relative_path.count("/") == len(root.split("/")) + 1:
-        return True
+      if path_str.startswith(root + "/"):
+        # Count path separators after the root
+        path_after_root = path_str[len(root) + 1:]  # Remove root + "/"
+        if "/" not in path_after_root:  # No subdirectory
+          return True
     return False
 
   def upload_file(
@@ -200,10 +203,12 @@ class TimesketchUploader:
     force: bool = False,
   ) -> bool:
     """Upload a file, checking tracking first. Returns True if uploaded."""
+    # Get a consistent path identifier for tracking
     try:
       relative_path = str(file_path.relative_to(Path.cwd()))
     except ValueError:
-      relative_path = str(file_path)
+      # File is not relative to cwd, use absolute path as identifier
+      relative_path = str(file_path.resolve())
 
     # Skip files in project root directories (need to be sorted first)
     if self._is_in_project_root(relative_path):
@@ -255,8 +260,7 @@ class TimesketchUploader:
       from_expected = None
       sketch_info = self.get_sketch_info(sketch)
       if sketch_info and sketch_info[1]:
-        expected_path = sketch_info[1].lstrip('/')
-        from_expected = relative_path.startswith(expected_path)
+        from_expected = relative_path.startswith(sketch_info[1])
 
       self._record_upload(relative_path, name, sketch, from_expected)
       return True
@@ -303,7 +307,7 @@ class TimesketchUploader:
           try:
             relative_path = str(plaso_file.relative_to(Path.cwd()))
           except ValueError:
-            relative_path = str(plaso_file)
+            relative_path = str(plaso_file.resolve())
 
           if self._is_in_project_root(relative_path):
             LOGGER.info(f"Skipping file in project root (needs sorting): {relative_path}")
