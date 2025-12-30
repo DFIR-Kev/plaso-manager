@@ -214,14 +214,20 @@ class TimesketchUploader:
       print(f"[DEBUG UPLOAD] Using absolute path: {relative_path}", flush=True)
 
     # Skip files in project root directories (need to be sorted first)
+    print(f"[DEBUG UPLOAD] Checking if in project root: {relative_path}", flush=True)
     if self._is_in_project_root(relative_path):
+      print(f"[DEBUG UPLOAD] SKIPPING - in project root: {relative_path}", flush=True)
       LOGGER.info(f"Skipping file in project root (needs sorting): {relative_path}")
       return False
+    print(f"[DEBUG UPLOAD] Not in project root, continuing", flush=True)
 
     # Check if already uploaded (unless force=True)
+    print(f"[DEBUG UPLOAD] Checking if already uploaded: {relative_path in self.uploaded_files}", flush=True)
     if not force and relative_path in self.uploaded_files:
+      print(f"[DEBUG UPLOAD] SKIPPING - already uploaded: {relative_path}", flush=True)
       LOGGER.info(f"Skipping already uploaded file: {relative_path}")
       return False
+    print(f"[DEBUG UPLOAD] Not already uploaded, continuing", flush=True)
 
     sketch = self._require_sketch_id(sketch_id)
     clean_name = self._clean_timeline_name(file_path.name)
