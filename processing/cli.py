@@ -320,8 +320,11 @@ def run_uploader_file(
     data_type: str,
     force: bool,
 ) -> None:
+  print(f"[DEBUG] Starting file upload for {file_path}")
   env = load_env(env_file)
+  print(f"[DEBUG] Environment loaded")
   uploader = TimesketchUploader(env)
+  print(f"[DEBUG] Uploader created")
   success = uploader.upload_file(
     file_path=file_path,
     data_type=data_type,
@@ -329,6 +332,7 @@ def run_uploader_file(
     timeline_name=timeline_name,
     force=force,
   )
+  print(f"[DEBUG] Upload result: {success}")
   if success:
     print(f"Successfully uploaded {file_path}")
   else:
