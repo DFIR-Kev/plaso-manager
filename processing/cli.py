@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import sys
 import time
 from pathlib import Path
 from typing import Optional
@@ -62,6 +64,39 @@ def main() -> None:
   upload_parser.add_argument("--sketch-id", type=int, default=None, help="Override sketch ID.")
   upload_parser.add_argument("--description", default=None, help="Optional context string.")
 
+  # New uploader commands
+  uploader_parser = subparsers.add_parser("uploader", help="Enhanced Timesketch uploader with tracking.")
+  uploader_parser.add_argument("--env-file", default=None)
+
+  uploader_subparsers = uploader_parser.add_subparsers(dest="uploader_command", required=True)
+
+  # Upload directory command
+  dir_parser = uploader_subparsers.add_parser("directory", help="Upload all .plaso files from a directory.")
+  dir_parser.add_argument("directory", type=Path, help="Directory containing .plaso files.")
+  dir_parser.add_argument("--sketch-id", type=int, default=None, help="Sketch ID for uploads.")
+  dir_parser.add_argument("--data-type", default="forensic_data", help="Data type label.")
+  dir_parser.add_argument("--recursive", action="store_true", default=True, help="Recurse into subdirectories.")
+  dir_parser.add_argument("--force", action="store_true", help="Force re-upload of already tracked files.")
+
+  # Upload sketch command
+  sketch_parser = uploader_subparsers.add_parser("sketch", help="Upload from expected sketch directory.")
+  sketch_parser.add_argument("sketch_id", type=int, help="Sketch ID to upload from.")
+  sketch_parser.add_argument("--data-type", default="forensic_data", help="Data type label.")
+  sketch_parser.add_argument("--recursive", action="store_true", default=True, help="Recurse into subdirectories.")
+  sketch_parser.add_argument("--force", action="store_true", help="Force re-upload of already tracked files.")
+
+  # Upload single file command
+  file_parser = uploader_subparsers.add_parser("file", help="Upload a single .plaso file.")
+  file_parser.add_argument("file", type=Path, help="Path to .plaso file.")
+  file_parser.add_argument("--sketch-id", type=int, default=None, help="Sketch ID for upload.")
+  file_parser.add_argument("--timeline-name", default=None, help="Custom timeline name.")
+  file_parser.add_argument("--data-type", default="forensic_data", help="Data type label.")
+  file_parser.add_argument("--force", action="store_true", help="Force re-upload if already tracked.")
+
+  # Show tracked uploads
+  tracked_parser = uploader_subparsers.add_parser("tracked", help="Show tracked uploads.")
+  tracked_parser.add_argument("--csv", action="store_true", help="Output as CSV.")
+
   args = parser.parse_args()
 
   if args.command == "watch-windows":
@@ -103,6 +138,35 @@ def main() -> None:
         sketch_id=args.sketch_id,
         description=args.description,
     )
+  elif args.command == "uploader":
+    if args.uploader_command == "directory":
+      run_uploader_directory(
+        env_file=args.env_file,
+        directory=args.directory,
+        sketch_id=args.sketch_id,
+        data_type=args.data_type,
+        recursive=args.recursive,
+        force=args.force,
+      )
+    elif args.uploader_command == "sketch":
+      run_uploader_sketch(
+        env_file=args.env_file,
+        sketch_id=args.sketch_id,
+        data_type=args.data_type,
+        recursive=args.recursive,
+        force=args.force,
+      )
+    elif args.uploader_command == "file":
+      run_uploader_file(
+        env_file=args.env_file,
+        file_path=args.file,
+        sketch_id=args.sketch_id,
+        timeline_name=args.timeline_name,
+        data_type=args.data_type,
+        force=args.force,
+      )
+    elif args.uploader_command == "tracked":
+      show_tracked_uploads(args.csv)
 
 
 def run_watch_loop(
@@ -186,6 +250,106 @@ def process_single(
         produce_jsonl=produce_jsonl,
     ):
       tracker.add(archive.name)
+
+
+def run_uploader_directory(
+    *,
+    env_file: Optional[str],
+    directory: Path,
+    sketch_id: Optional[int],
+    data_type: str,
+    recursive: bool,
+    force: bool,
+) -> None:
+  env = load_env(env_file)
+  uploader = TimesketchUploader(env)
+  count = uploader.upload_directory(
+    directory=directory,
+    data_type=data_type,
+    sketch_id=sketch_id,
+    recursive=recursive,
+    force=force,
+  )
+  print(f"Uploaded {count} files from {directory}")
+
+
+def run_uploader_sketch(
+    *,
+    env_file: Optional[str],
+    sketch_id: int,
+    data_type: str,
+    recursive: bool,
+    force: bool,
+) -> None:
+  env = load_env(env_file)
+  uploader = TimesketchUploader(env)
+  try:
+    count = uploader.upload_sketch_directory(
+      sketch_id=sketch_id,
+      data_type=data_type,
+      recursive=recursive,
+      force=force,
+    )
+    print(f"Uploaded {count} files from sketch {sketch_id}")
+  except ValueError as e:
+    print(f"Error: {e}", file=sys.stderr)
+    sys.exit(1)
+
+
+def run_uploader_file(
+    *,
+    env_file: Optional[str],
+    file_path: Path,
+    sketch_id: Optional[int],
+    timeline_name: Optional[str],
+    data_type: str,
+    force: bool,
+) -> None:
+  env = load_env(env_file)
+  uploader = TimesketchUploader(env)
+  success = uploader.upload_file(
+    file_path=file_path,
+    data_type=data_type,
+    sketch_id=sketch_id,
+    timeline_name=timeline_name,
+    force=force,
+  )
+  if success:
+    print(f"Successfully uploaded {file_path}")
+  else:
+    print(f"Skipped {file_path} (already uploaded or not eligible)")
+
+
+def show_tracked_uploads(csv_output: bool) -> None:
+  tracker_csv = Path("timesketch_uploads.csv")
+  if not tracker_csv.exists():
+    print("No upload tracking file found.")
+    return
+
+  try:
+    with tracker_csv.open('r', newline='', encoding='utf-8') as f:
+      if csv_output:
+        # Output raw CSV
+        print(f.read().rstrip())
+      else:
+        # Pretty print as table
+        reader = csv.DictReader(f)
+        rows = list(reader)
+        if not rows:
+          print("No tracked uploads found.")
+          return
+
+        print(f"Tracked uploads: {len(rows)} files")
+        print("-" * 80)
+        for row in rows:
+          status = "✓" if row['from_expected_location'] == 'yes' else "⚠" if row['from_expected_location'] == 'no' else "?"
+          print(f"{status} {row['relative_path']}")
+          print(f"   → {row['timeline_name']} (sketch {row['sketch_id']})")
+          print()
+
+  except (IOError, csv.Error) as e:
+    print(f"Error reading tracker file: {e}", file=sys.stderr)
+    sys.exit(1)
 
 
 def show_status(env_file: Optional[str]) -> None:
