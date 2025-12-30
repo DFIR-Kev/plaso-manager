@@ -93,6 +93,13 @@ def main() -> None:
   file_parser.add_argument("--data-type", default="forensic_data", help="Data type label.")
   file_parser.add_argument("--force", action="store_true", help="Force re-upload if already tracked.")
 
+  # Upload all sketches with defined paths
+  all_parser = uploader_subparsers.add_parser("all-sketches", help="Upload from all sketches with defined paths.")
+  all_parser.add_argument("--data-type", default="forensic_data", help="Data type label.")
+  all_parser.add_argument("--recursive", action="store_true", default=True, help="Recurse into subdirectories.")
+  all_parser.add_argument("--force", action="store_true", help="Force re-upload of already tracked files.")
+  all_parser.add_argument("--dry-run", action="store_true", help="Show what would be uploaded without uploading.")
+
   # Show tracked uploads
   tracked_parser = uploader_subparsers.add_parser("tracked", help="Show tracked uploads.")
   tracked_parser.add_argument("--csv", action="store_true", help="Output as CSV.")
@@ -164,6 +171,14 @@ def main() -> None:
         timeline_name=args.timeline_name,
         data_type=args.data_type,
         force=args.force,
+      )
+    elif args.uploader_command == "all-sketches":
+      run_uploader_all_sketches(
+        env_file=args.env_file,
+        data_type=args.data_type,
+        recursive=args.recursive,
+        force=args.force,
+        dry_run=args.dry_run,
       )
     elif args.uploader_command == "tracked":
       show_tracked_uploads(args.csv)
@@ -318,6 +333,68 @@ def run_uploader_file(
     print(f"Successfully uploaded {file_path}")
   else:
     print(f"Skipped {file_path} (already uploaded or not eligible)")
+
+
+def run_uploader_all_sketches(
+    *,
+    env_file: Optional[str],
+    data_type: str,
+    recursive: bool,
+    force: bool,
+    dry_run: bool,
+) -> None:
+  from .lib.timesketch_uploader import SKETCH_MAPPING
+
+  env = load_env(env_file)
+  uploader = TimesketchUploader(env)
+
+  # Find all sketches with defined paths
+  sketches_with_paths = [
+    (sketch_id, info) for sketch_id, info in SKETCH_MAPPING.items()
+    if info[1] is not None  # Check if relative_path is defined
+  ]
+
+  if not sketches_with_paths:
+    print("No sketches with defined paths found.")
+    return
+
+  print(f"Found {len(sketches_with_paths)} sketches with defined paths:")
+  total_uploaded = 0
+
+  for sketch_id, (timeline_name, relative_path) in sketches_with_paths:
+    print(f"\n📁 Processing sketch {sketch_id}: {timeline_name}")
+    print(f"   Expected path: {relative_path}")
+
+    if dry_run:
+      # Just show what would be done
+      directory = Path(relative_path)
+      if directory.exists():
+        plaso_files = list(directory.glob("**/*.plaso" if recursive else "*.plaso"))
+        print(f"   Would upload {len(plaso_files)} files")
+        for file_path in plaso_files[:3]:  # Show first 3
+          print(f"     - {file_path}")
+        if len(plaso_files) > 3:
+          print(f"     ... and {len(plaso_files) - 3} more")
+      else:
+        print(f"   Directory does not exist: {directory}")
+      continue
+
+    try:
+      count = uploader.upload_sketch_directory(
+        sketch_id=sketch_id,
+        data_type=data_type,
+        recursive=recursive,
+        force=force,
+      )
+      print(f"   ✅ Uploaded {count} files")
+      total_uploaded += count
+    except ValueError as e:
+      print(f"   ❌ Error: {e}")
+    except Exception as e:
+      print(f"   ❌ Unexpected error: {e}")
+
+  print(f"\n🎉 Completed processing {len(sketches_with_paths)} sketches")
+  print(f"   Total files uploaded: {total_uploaded}")
 
 
 def show_tracked_uploads(csv_output: bool) -> None:
