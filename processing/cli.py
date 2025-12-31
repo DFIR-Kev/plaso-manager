@@ -593,10 +593,11 @@ def show_status(env_file: Optional[str]) -> None:
   summaries = {}
   for name in ("windows_s3", "windows_pipeline", "linux_s3", "linux_pipeline"):
     path = state_dir / f"{name}.json"
-    if not path.exists():
+    state_path = StateTracker.find_latest_state_file(path) or path
+    if not state_path.exists():
       continue
     try:
-      data = json.loads(path.read_text())
+      data = json.loads(state_path.read_text())
     except json.JSONDecodeError:
       continue
     processed_entries = data.get("processed") or []
