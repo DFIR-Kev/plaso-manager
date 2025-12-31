@@ -320,15 +320,9 @@ class StateTracker:
     return True
 
   def release(self, item: str) -> None:
-    lock_path = self._lock_path(item)
-    try:
-      lock_path.unlink()
-    except FileNotFoundError:
-      pass
     self._claimed.discard(item)
 
   def release_all(self) -> None:
-    for item in list(self._claimed):
-      self.release(item)
+    self._claimed.clear()
     self._active = None
 
