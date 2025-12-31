@@ -57,6 +57,12 @@ status_output() {
     echo -e $(date '+%F %T') ${tclr} $tag '\e[0m' $msg
 }
 
+PLASO_WRAPPER=${PLASO_WRAPPER:-plaso-docker.sh}
+if ! command -v "$PLASO_WRAPPER" >/dev/null 2>&1; then
+    echo "plaso wrapper '$PLASO_WRAPPER' not found in PATH. Set PLASO_WRAPPER or install plaso-docker.sh." >&2
+    exit 1
+fi
+
 check_dependencies() {
     dep_missing=0
 
@@ -123,20 +129,16 @@ do_l2t_firstpass() {
 
     status_output lg2time "Starting log2timeline initial processing..."
 
-    # Control l2t runtime by only grabbing limited artifacts in first pass.
     # Will add file system info from mactime bodyfile plus adding wtmp data.
-    cat <<EOF >>"$mydir/l2t-filter.yaml"
-description: only grab limited artifacts
-type: include
-paths:
-  - /var/log/.*
-  - /root/..*history
-  - /home/[^/]*/..*history
-EOF
-    docker run -v "$MountedDir:$MountedDir" -v "$mydir:$mydir" log2timeline/plaso \
-           log2timeline.py --parsers systemd_journal,text -f "$mydir/l2t-filter.yaml" \
+    local ptt_l2t_cmd=( "$PLASO_WRAPPER" log2timeline.py --parsers linux --workers 34 \
            --hashers none -z UTC --storage_file "$mydir/image.plaso" \
-           --status_view linear --status_view_interval 60 "$MountedDir" >"$mydir/l2t.log.1" 2>&1
+           --status_view linear --status_view_interval 60 "$MountedDir" )
+    status_output lg2time "Running (first pass): ${ptt_l2t_cmd[*]}"
+    "${ptt_l2t_cmd[@]}" >"$mydir/l2t.log.1" 2>&1
+    local l2t_rc=$?
+    if [[ $l2t_rc -ne 0 ]]; then
+        status_output WARNING "log2timeline first pass exited with $l2t_rc (see $mydir/l2t.log.1)"
+    fi
 
     status_output lg2time "Finished log2timeline initial processing"
 }
@@ -154,17 +156,28 @@ do_l2t_merge() {
     # Then merge the body files into the log2timeline data
     status_output lg2time "Merge file system and wtmp data"
     cp /dev/null "$mydir/l2t.log.2"
-    docker run -v "$mydir:$mydir" log2timeline/plaso log2timeline.py \
-           --parsers bodyfile --hashers none -z UTC --storage_file "$mydir/image.plaso" \
-           --status_view linear --status_view_interval 60 "$mydir/bodies" >"$mydir/l2t.log.2" 2>&1
+    local ptt_bodyfile_cmd=( "$PLASO_WRAPPER" log2timeline.py \
+           --parsers bodyfile --hashers none --workers 34 -z UTC --storage_file "$mydir/image.plaso" \
+           --status_view linear --status_view_interval 60 "$mydir/bodies" )
+    status_output lg2time "Running (bodyfile merge): ${ptt_bodyfile_cmd[*]}"
+    "${ptt_bodyfile_cmd[@]}" >"$mydir/l2t.log.2" 2>&1
+    local merge_rc=$?
+    if [[ $merge_rc -ne 0 ]]; then
+        status_output WARNING "log2timeline merge exited with $merge_rc (see $mydir/l2t.log.2)"
+    fi
 
     # Output json_line
     status_output lg2time "Output JSON"
     [[ -n "$HostName" ]] && bfname=$HostName || bfname='timeline'
     cp /dev/null "$mydir/l2t.log.3"
-    docker run -v "$mydir:$mydir" log2timeline/plaso \
-           psort.py -q --status-view none -o json_line \
-           -w "$mydir/$bfname-l2t.jsonl" "$mydir/image.plaso" >>"$mydir/l2t.log.3" 2>&1
+    local ptt_psort_cmd=( "$PLASO_WRAPPER" psort.py -q --status-view none -o json_line \
+           -w "$mydir/$bfname-l2t.jsonl" "$mydir/image.plaso" )
+    status_output lg2time "Running (psort export): ${ptt_psort_cmd[*]}"
+    "${ptt_psort_cmd[@]}" >>"$mydir/l2t.log.3" 2>&1
+    local psort_rc=$?
+    if [[ $psort_rc -ne 0 ]]; then
+        status_output WARNING "psort export exited with $psort_rc (see $mydir/l2t.log.3)"
+    fi
 
     # Remove mountpoint from file paths and gzip
     status_output lg2time "Compress JSON"
@@ -470,11 +483,11 @@ do_misc_tasks() {
     mkdir -p "$miscdir"
 
     # Look for archive files using the file command, not file extensions
-    status_output miscjob "Searching for archive files in mounted image"
-    find "$MountedDir" -type f | tee "$miscdir/.allfiles" |
-        parallel -j 8 --xargs -m file {} | grep -F 'archive data' |
-        sed "s,$MountedDir,," | sort >"$miscdir/archive-files"
-    status_output miscjob "List of archive files written to $miscdir/archive-files"
+#    status_output miscjob "Searching for archive files in mounted image"
+#    find "$MountedDir" -type f | tee "$miscdir/.allfiles" |
+#        parallel -j 8 --xargs -m file {} | grep -F 'archive data' |
+#        sed "s,$MountedDir,," | sort >"$miscdir/archive-files"
+#    status_output miscjob "List of archive files written to $miscdir/archive-files"
 
     # Look for hidden directories, even in homedirs because we want to find
     # .git dirs to locate build environments
