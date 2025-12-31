@@ -491,17 +491,17 @@ do_misc_tasks() {
 
     # Look for hidden directories, even in homedirs because we want to find
     # .git dirs to locate build environments
-    status_output miscjob "Making a list of hidden directories (name starts with '.')"
-    if [[ -n "$UACDir" ]]; then
-        awk -F\| '$4 ~ /^d/ && $2 ~ /\/\.[^/]*$/ {print $2}' "$UACDir/bodyfile/bodyfile.txt" >"$miscdir/dot-directories"
-    else
-        find "$MountedDir" -type d -name .\* | sed "s,$MountedDir,," >"$miscdir/dot-directories"
-    fi
-    status_output miscjob "Hidden directory names written to $miscdir/dot-directories"
+#    status_output miscjob "Making a list of hidden directories (name starts with '.')"
+#    if [[ -n "$UACDir" ]]; then
+#        awk -F\| '$4 ~ /^d/ && $2 ~ /\/\.[^/]*$/ {print $2}' "$UACDir/bodyfile/bodyfile.txt" >"$miscdir/dot-directories"
+#    else
+#        find "$MountedDir" -type d -name .\* | sed "s,$MountedDir,," >"$miscdir/dot-directories"
+#    fi
+#    status_output miscjob "Hidden directory names written to $miscdir/dot-directories"
 
     # clean this up-- $OutputDir/timeline-mactime/bodyfile-$HostName is
     # a better source for this info
-    rm -f "$miscdir/.allfiles"
+#    rm -f "$miscdir/.allfiles"
 
     status_output miscjob "Finished miscellaneous tasks"
 }

@@ -149,12 +149,15 @@ def prepare_tar_inputs(archive_path: Path, work_root: Path, env, dry_run: bool) 
   return targets
 
 
-def extract_tarball(tarball: Path, dest_dir: Path) -> Path:
-  """Extract tarball into dest_dir, stripping the top-level component safely."""
-  LOGGER.info("Extracting %s -> %s (stripping top-level component)", tarball, dest_dir)
+def extract_tarball(tarball: Path, dest_dir: Path, *, strip_top_level: bool = True) -> Path:
+  """Extract tarball into dest_dir, optionally stripping the top-level component."""
+  mode = "stripping top-level component" if strip_top_level else "preserving top-level component"
+  LOGGER.info("Extracting %s -> %s (%s)", tarball, dest_dir, mode)
   dest_dir.mkdir(parents=True, exist_ok=True)
 
   def _strip_path(p: str) -> str:
+    if not strip_top_level:
+      return p
     parts = Path(p).parts
     return str(Path(*parts[1:])) if len(parts) > 1 else Path(p).name
 
@@ -174,31 +177,6 @@ def extract_tarball(tarball: Path, dest_dir: Path) -> Path:
         check=True,
     )
   return dest_dir
-
-
-def mount_tarball(tarball: Path, env) -> Path:
-  """Mount tarball read-only using archivemount; returns mountpoint."""
-  mountpoint = env.temp_root / f"{tarball.stem}_mnt"
-  mountpoint.mkdir(parents=True, exist_ok=True)
-  LOGGER.info("Mounting %s at %s", tarball, mountpoint)
-  subprocess.run(
-      ["archivemount", str(tarball), str(mountpoint)],
-      check=True,
-  )
-  return mountpoint
-
-
-def umount_dir(mountpoint: Path) -> None:
-  """Unmount a FUSE mountpoint."""
-  if not mountpoint.exists():
-    return
-  for cmd in (["fusermount", "-u", str(mountpoint)], ["umount", str(mountpoint)]):
-    try:
-      subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-      if not any(mountpoint.iterdir()):
-        break
-    except Exception:
-      continue
 
 
 def _safe_rmtree(path: Path) -> None:
@@ -326,16 +304,10 @@ def process_archive(
 
   try:
     for tarball in tarballs:
-      mount_dir: Optional[Path] = None
       extract_dir: Optional[Path] = None
       try:
-        try:
-          mount_dir = mount_tarball(tarball, env)
-          working_dir = mount_dir
-        except Exception as exc:
-          LOGGER.warning("Mount failed for %s (%s); falling back to extract.", tarball, exc)
-          extract_dir = env.temp_root / tarball.stem
-          working_dir = extract_tarball(tarball, extract_dir)
+        extract_dir = env.temp_root / f"{tarball.stem}_extract"
+        working_dir = extract_tarball(tarball, extract_dir, strip_top_level=False)
         storage: Optional[Path] = None
         artifact_label = normalize_plaso_artifact(tarball.stem)
         ptt_output_dir: Optional[Path] = None
@@ -441,12 +413,6 @@ def process_archive(
           if not outputs_ok:
             success = False
       finally:
-        if mount_dir:
-          try:
-            umount_dir(mount_dir)
-          except Exception:
-            LOGGER.warning("Unmount failed for %s; please clean manually if needed", mount_dir)
-          _safe_rmtree(mount_dir)
         if extract_dir:
           _safe_rmtree(extract_dir)
         try:
@@ -454,16 +420,6 @@ def process_archive(
             tarball.unlink()
         except Exception:
           LOGGER.warning("Failed to remove tarball %s; please clean manually", tarball)
-  finally:
-    if not dry_run:
-      for tarball in tarballs:
-        try:
-          extract_dir = env.temp_root / tarball.stem
-          _safe_rmtree(extract_dir)
-          if tarball.exists():
-            tarball.unlink()
-        except Exception:
-          LOGGER.warning("Cleanup of %s failed; please remove manually if needed", tarball)
 
   return success
 
