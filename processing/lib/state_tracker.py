@@ -32,25 +32,11 @@ class StateTracker:
   # Disk state helpers
 
   def _load(self) -> None:
-    data, source = self._load_from_disk()
-    if data:
-      self._apply_state_data(data, replace=True)
-      self._state_source = source
-    else:
-      self._downloaded.clear()
-      self._processed.clear()
-      self._steps.clear()
-      self._failures = []
-      self._active = None
-
-  def _load_from_disk(self) -> Tuple[Optional[Dict], Optional[Path]]:
-    path = self._get_latest_state_file()
-    if not path:
-      return None, None
-    try:
-      return json.loads(path.read_text()), path
-    except (json.JSONDecodeError, OSError):
-      return None, path
+    records, source = self._read_state_files()
+    if not records:
+      return
+    self._apply_state_chunks(records, replace_first=True)
+    self._state_source = source
 
   def _apply_state_data(self, data: Dict, *, replace: bool) -> None:
     downloaded = set(data.get("downloaded", []))
@@ -117,10 +103,31 @@ class StateTracker:
         by_item[item] = dict(entry)
     self._failures = list(by_item.values())
 
+  def _apply_state_chunks(self, records: List[Dict], replace_first: bool) -> None:
+    first = True
+    for record in records:
+      self._apply_state_data(record, replace=replace_first if first else False)
+      first = False
+
+  def _read_state_files(self) -> Tuple[List[Dict], Optional[Path]]:
+    candidates = self._list_state_files()
+    if not candidates:
+      return [], None
+    candidates.sort(key=lambda p: (p.stat().st_mtime, p.name))
+    records: List[Dict] = []
+    latest: Optional[Path] = None
+    for candidate in candidates:
+      try:
+        records.append(json.loads(candidate.read_text()))
+        latest = candidate
+      except (json.JSONDecodeError, OSError):
+        continue
+    return records, latest
+
   def save(self) -> None:
-    disk_data, _ = self._load_from_disk()
-    if disk_data:
-      self._apply_state_data(disk_data, replace=False)
+    records, _ = self._read_state_files()
+    if records:
+      self._apply_state_chunks(records, replace_first=False)
     self._write_payload_with_lock()
 
   def _serialize(self) -> Dict:
@@ -183,9 +190,9 @@ class StateTracker:
     while True:
       if self._acquire_state_lock(target):
         try:
-          disk_data, _ = self._load_from_disk()
-          if disk_data:
-            self._apply_state_data(disk_data, replace=False)
+          records, _ = self._read_state_files()
+          if records:
+            self._apply_state_chunks(records, replace_first=False)
           payload = self._serialize()
           self._write_payload(target, payload)
           self._state_source = target
