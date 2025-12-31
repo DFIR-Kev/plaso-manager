@@ -1,4 +1,3 @@
-fci@dal1fr-timesketch0:~$ cat /opt/dfis/ptt.sh
 #!/bin/bash
 # ptt.sh ("Process That Thing!") -- Hal Pomeranz (hrpomeranz@gmail.com)
 # Version: 3.0.0 - 2025-09-08

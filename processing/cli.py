@@ -593,13 +593,17 @@ def run_manual_upload(
 ) -> None:
   env = load_env(env_file)
   uploader = TimesketchUploader(env)
-  uploader.upload_file(
+  success = uploader.upload_file(
       file_path=file_path,
       data_type=data_type,
       timeline_name=timeline,
       sketch_id=sketch_id,
       description=description,
   )
+  if success:
+    print(f"Successfully uploaded {file_path}")
+  else:
+    print(f"Skipped upload for {file_path} (already tracked or not eligible)")
 
 
 if __name__ == "__main__":

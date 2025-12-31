@@ -121,7 +121,7 @@ def process_archive(
         normalize_datetime_column(output)
         if uploader:
           index_name = _hayabusa_index_name_from_path(output)
-          uploader.upload_file(
+          uploaded = uploader.upload_file(
               file_path=output,
               data_type="csv",
               timeline_name=f"{safe_artifact}-hayabusa",
@@ -129,6 +129,10 @@ def process_archive(
               index_name=index_name,
               sketch_id=env.hayabusa_sketch_id,
           )
+          if uploaded:
+            LOGGER.info("Uploaded Hayabusa CSV %s to sketch %s", output, env.hayabusa_sketch_id)
+          else:
+            LOGGER.info("Skipped Hayabusa CSV %s (already uploaded or filtered)", output)
     finally:
       cleanup()
       shutil.rmtree(work_dir, ignore_errors=True)

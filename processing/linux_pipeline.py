@@ -302,124 +302,123 @@ def process_archive(
 
   success = True
 
-  try:
-    for tarball in tarballs:
-      extract_dir: Optional[Path] = None
-      try:
-        extract_dir = env.temp_root / f"{tarball.stem}_extract"
-        working_dir = extract_tarball(tarball, extract_dir, strip_top_level=False)
-        storage: Optional[Path] = None
-        artifact_label = normalize_plaso_artifact(tarball.stem)
-        ptt_output_dir: Optional[Path] = None
-        if mode == "ptt":
-          storage = run_ptt(working_dir, tarball.stem, env, runner)
-          # ptt.sh writes to a directory named <artifact>_ptt.plaso with timeline-l2t/image.plaso inside.
-          if storage and storage.is_dir():
-            ptt_output_dir = storage
-            candidate = storage / "timeline-l2t" / "image.plaso"
-            if candidate.exists():
-              storage = candidate
-          if storage is None:
-            LOGGER.error("PTT produced no Plaso output for %s; skipping (rerun manually if needed).", tarball)
-            success = False
-            continue
-        elif mode == "log2timeline":
-          storage = run_log2timeline(
-              source_dir=working_dir,
-              artifact=tarball.stem,
-              env=env,
-              runner=runner,
-              parser_filter=env.linux_parser_filter,
-              filter_file=env.linux_filter_file,
-          )
-          if storage is None:
-            LOGGER.error("log2timeline failed for %s", tarball)
-            success = False
-            continue
-        else:
-          raise ValueError(f"Unsupported processing mode '{mode}'")
+  for tarball in tarballs:
+    extract_dir: Optional[Path] = None
+    try:
+      extract_dir = env.temp_root / f"{tarball.stem}_extract"
+      working_dir = extract_tarball(tarball, extract_dir, strip_top_level=False)
+      storage: Optional[Path] = None
+      artifact_label = normalize_plaso_artifact(tarball.stem)
+      ptt_output_dir: Optional[Path] = None
+      if mode == "ptt":
+        storage = run_ptt(working_dir, tarball.stem, env, runner)
+        # ptt.sh writes to a directory named <artifact>_ptt.plaso with timeline-l2t/image.plaso inside.
+        if storage and storage.is_dir():
+          ptt_output_dir = storage
+          candidate = storage / "timeline-l2t" / "image.plaso"
+          if candidate.exists():
+            storage = candidate
+        if storage is None:
+          LOGGER.error("PTT produced no Plaso output for %s; skipping (rerun manually if needed).", tarball)
+          success = False
+          continue
+      elif mode == "log2timeline":
+        storage = run_log2timeline(
+            source_dir=working_dir,
+            artifact=tarball.stem,
+            env=env,
+            runner=runner,
+            parser_filter=env.linux_parser_filter,
+            filter_file=env.linux_filter_file,
+        )
+        if storage is None:
+          LOGGER.error("log2timeline failed for %s", tarball)
+          success = False
+          continue
+      else:
+        raise ValueError(f"Unsupported processing mode '{mode}'")
 
-        LOGGER.info("Tagging and backing up plaso for %s", tarball.stem)
-        run_tagging_pass(
+      LOGGER.info("Tagging and backing up plaso for %s", tarball.stem)
+      run_tagging_pass(
+          storage=storage,
+          env=env,
+          runner=runner,
+          tag_file=env.tag_file_linux,
+          tagging_enabled=env.tagging_linux_enabled,
+      )
+      plaso_copy = backup_plaso(storage, artifact_label, paths, dry_run)
+
+      timeline_label = artifact_label
+      converted_iso: Optional[Path] = None
+      jsonl_path: Optional[Path] = None
+      iso_gz: Optional[Path] = None
+      target_sketch_id: Optional[int] = None
+      json_backup: Optional[Path] = None
+
+      if produce_jsonl:
+        LOGGER.info("Running psort (json_line) for %s", tarball.stem)
+        jsonl_path = run_psort(
             storage=storage,
+            artifact=artifact_label,
             env=env,
             runner=runner,
             tag_file=env.tag_file_linux,
             tagging_enabled=env.tagging_linux_enabled,
+            run_tagging=False,
         )
-        plaso_copy = backup_plaso(storage, artifact_label, paths, dry_run)
+        if jsonl_path is None:
+          success = False
+          continue
+        LOGGER.info("Gzipping jsonl for %s", tarball.stem)
+        iso_gz = gzip_jsonl(jsonl_path, dry_run)
+        LOGGER.info("Backing up jsonl for %s", tarball.stem)
+        json_backup = backup_converted_jsonl(jsonl_path, iso_gz, artifact_label, paths, dry_run)
+        cleanup_temp(jsonl_path, None, iso_gz, dry_run)
+      if upload_enabled and not dry_run:
+        if api_helper is None:
+          raise ValueError("TimesketchApiHelper is required for OpenSearch uploads.")
+        target_sketch_id = target_sketch_id or _require_linux_sketch_id(env)
+        registration = api_helper.register_opensearch_timeline(
+            sketch_id=target_sketch_id,
+            timeline_name=timeline_label,
+        )
+        run_psort_opensearch(
+            storage=storage,
+            env=env,
+            runner=runner,
+            registration=registration,
+            tag_file=env.tag_file_linux,
+            tagging_enabled=env.tagging_linux_enabled,
+            run_tagging=False,
+        )
+        api_helper.mark_index_ready(registration.searchindex_id)
+      elif dry_run:
+        print(f"[dry-run] Would register OpenSearch timeline for {tarball.stem}")
+      else:
+        LOGGER.info("Skipping Timesketch upload for %s; uploads disabled.", tarball.stem)
 
-        timeline_label = artifact_label
-        converted_iso: Optional[Path] = None
-        jsonl_path: Optional[Path] = None
-        iso_gz: Optional[Path] = None
-        target_sketch_id: Optional[int] = None
-        json_backup: Optional[Path] = None
+      # Persist ptt.sh outputs for reference, excluding the plaso storage under timeline-l2t.
+      if ptt_output_dir:
+        export_ptt_outputs(ptt_output_dir, paths, dry_run=dry_run)
 
+      # Require outputs to exist before claiming success (skip in dry-run).
+      if not dry_run:
+        outputs_ok = True
+        if not plaso_copy or not plaso_copy.exists():
+          outputs_ok = False
         if produce_jsonl:
-          LOGGER.info("Running psort (json_line) for %s", tarball.stem)
-          jsonl_path = run_psort(
-              storage=storage,
-              artifact=artifact_label,
-              env=env,
-              runner=runner,
-              tag_file=env.tag_file_linux,
-              tagging_enabled=env.tagging_linux_enabled,
-              run_tagging=False,
-          )
-          if jsonl_path is None:
-            success = False
-            continue
-          LOGGER.info("Gzipping jsonl for %s", tarball.stem)
-          iso_gz = gzip_jsonl(jsonl_path, dry_run)
-          LOGGER.info("Backing up jsonl for %s", tarball.stem)
-          json_backup = backup_converted_jsonl(jsonl_path, iso_gz, artifact_label, paths, dry_run)
-          cleanup_temp(jsonl_path, None, iso_gz, dry_run)
-        if upload_enabled and not dry_run:
-          if api_helper is None:
-            raise ValueError("TimesketchApiHelper is required for OpenSearch uploads.")
-          target_sketch_id = target_sketch_id or _require_linux_sketch_id(env)
-          registration = api_helper.register_opensearch_timeline(
-              sketch_id=target_sketch_id,
-              timeline_name=timeline_label,
-          )
-          run_psort_opensearch(
-              storage=storage,
-              env=env,
-              runner=runner,
-              registration=registration,
-              tag_file=env.tag_file_linux,
-              tagging_enabled=env.tagging_linux_enabled,
-              run_tagging=False,
-          )
-          api_helper.mark_index_ready(registration.searchindex_id)
-        elif dry_run:
-          print(f"[dry-run] Would register OpenSearch timeline for {tarball.stem}")
-        else:
-          LOGGER.info("Skipping Timesketch upload for %s; uploads disabled.", tarball.stem)
-
-        # Persist ptt.sh outputs for reference, excluding the plaso storage under timeline-l2t.
-        if ptt_output_dir:
-          export_ptt_outputs(ptt_output_dir, paths, dry_run=dry_run)
-
-        # Require outputs to exist before claiming success (skip in dry-run).
-        if not dry_run:
-          outputs_ok = True
-          if not plaso_copy or not plaso_copy.exists():
+          if not json_backup or not json_backup.exists():
             outputs_ok = False
-          if produce_jsonl:
-            if not json_backup or not json_backup.exists():
-              outputs_ok = False
-          if not outputs_ok:
-            success = False
-      finally:
-        if extract_dir:
-          _safe_rmtree(extract_dir)
-        try:
-          if tarball.exists():
-            tarball.unlink()
-        except Exception:
-          LOGGER.warning("Failed to remove tarball %s; please clean manually", tarball)
+        if not outputs_ok:
+          success = False
+    finally:
+      if extract_dir:
+        _safe_rmtree(extract_dir)
+      try:
+        if tarball.exists():
+          tarball.unlink()
+      except Exception:
+        LOGGER.warning("Failed to remove tarball %s; please clean manually", tarball)
 
   return success
 
