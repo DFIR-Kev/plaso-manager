@@ -12,6 +12,7 @@ import stat
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from itertools import count
 from typing import List, Optional
 
 from .lib import CommandRunner, S3Watcher, TimesketchApiHelper, load_env
@@ -91,6 +92,17 @@ def list_local_archives(paths: LinuxPaths) -> List[Path]:
   archives = sorted({path.resolve() for path in candidates if path.is_file()})
   LOGGER.info("Found %d archive(s) under %s", len(archives), paths.zip_dir)
   return archives
+
+
+def _allocate_work_dir(temp_root: Path) -> Path:
+  work_root = temp_root / "work"
+  work_root.mkdir(parents=True, exist_ok=True)
+  for idx in count():
+    candidate = work_root / str(idx)
+    if not candidate.exists():
+      candidate.mkdir()
+      return candidate
+  raise RuntimeError(f"Unable to allocate work directory under {work_root}")
 
 
 def prepare_tar_inputs(archive_path: Path, work_root: Path, env, dry_run: bool) -> List[Path]:
@@ -284,6 +296,7 @@ def process_archive(
     upload_enabled: bool = True,
     produce_jsonl: bool = False,
     mode: str = "ptt",
+    tracker: Optional[StateTracker] = None,
 ) -> bool:
   LOGGER.info("Starting archive: %s (size=%0.2f MB)", archive_path, archive_path.stat().st_size / (1024 * 1024))
   identifier = archive_path.stem
@@ -298,6 +311,8 @@ def process_archive(
 
   if not tarballs:
     print(f"[!] No tarballs found in {archive_path}")
+    if tracker and not dry_run:
+      tracker.mark_failed(archive_path.name, "no tarballs found")
     return False
 
   success = True
@@ -305,22 +320,31 @@ def process_archive(
   for tarball in tarballs:
     extract_dir: Optional[Path] = None
     try:
-      extract_dir = env.temp_root / f"{tarball.stem}_extract"
+      extract_dir = _allocate_work_dir(env.temp_root)
       working_dir = extract_tarball(tarball, extract_dir, strip_top_level=False)
+    except Exception as exc:
+      success = False
+      LOGGER.error("Extraction failed for %s: %s", tarball, exc)
+      if tracker and not dry_run:
+        tracker.mark_failed(f"{archive_path.name}:{tarball.name}", f"extract failed: {exc}")
+      continue
+
+    try:
       storage: Optional[Path] = None
       artifact_label = normalize_plaso_artifact(tarball.stem)
       ptt_output_dir: Optional[Path] = None
       if mode == "ptt":
         storage = run_ptt(working_dir, tarball.stem, env, runner)
-        # ptt.sh writes to a directory named <artifact>_ptt.plaso with timeline-l2t/image.plaso inside.
         if storage and storage.is_dir():
           ptt_output_dir = storage
           candidate = storage / "timeline-l2t" / "image.plaso"
           if candidate.exists():
             storage = candidate
         if storage is None:
-          LOGGER.error("PTT produced no Plaso output for %s; skipping (rerun manually if needed).", tarball)
+          LOGGER.error("PTT produced no Plaso output for %s; skipping.", tarball)
           success = False
+          if tracker and not dry_run:
+            tracker.mark_failed(f"{archive_path.name}:{tarball.name}", "ptt produced no output")
           continue
       elif mode == "log2timeline":
         storage = run_log2timeline(
@@ -334,6 +358,8 @@ def process_archive(
         if storage is None:
           LOGGER.error("log2timeline failed for %s", tarball)
           success = False
+          if tracker and not dry_run:
+            tracker.mark_failed(f"{archive_path.name}:{tarball.name}", "log2timeline failed")
           continue
       else:
         raise ValueError(f"Unsupported processing mode '{mode}'")
@@ -349,7 +375,6 @@ def process_archive(
       plaso_copy = backup_plaso(storage, artifact_label, paths, dry_run)
 
       timeline_label = artifact_label
-      converted_iso: Optional[Path] = None
       jsonl_path: Optional[Path] = None
       iso_gz: Optional[Path] = None
       target_sketch_id: Optional[int] = None
@@ -368,6 +393,8 @@ def process_archive(
         )
         if jsonl_path is None:
           success = False
+          if tracker and not dry_run:
+            tracker.mark_failed(f"{archive_path.name}:{tarball.name}", "psort json_line failed")
           continue
         LOGGER.info("Gzipping jsonl for %s", tarball.stem)
         iso_gz = gzip_jsonl(jsonl_path, dry_run)
@@ -397,20 +424,24 @@ def process_archive(
       else:
         LOGGER.info("Skipping Timesketch upload for %s; uploads disabled.", tarball.stem)
 
-      # Persist ptt.sh outputs for reference, excluding the plaso storage under timeline-l2t.
       if ptt_output_dir:
         export_ptt_outputs(ptt_output_dir, paths, dry_run=dry_run)
 
-      # Require outputs to exist before claiming success (skip in dry-run).
       if not dry_run:
         outputs_ok = True
         if not plaso_copy or not plaso_copy.exists():
           outputs_ok = False
-        if produce_jsonl:
-          if not json_backup or not json_backup.exists():
-            outputs_ok = False
+        if produce_jsonl and (not json_backup or not json_backup.exists()):
+          outputs_ok = False
         if not outputs_ok:
           success = False
+          if tracker:
+            tracker.mark_failed(f"{archive_path.name}:{tarball.name}", "missing expected outputs")
+    except Exception as exc:  # pragma: no cover - defensive
+      success = False
+      LOGGER.exception("Processing error for %s: %s", tarball, exc)
+      if tracker and not dry_run:
+        tracker.mark_failed(f"{archive_path.name}:{tarball.name}", f"processing error: {exc}")
     finally:
       if extract_dir:
         _safe_rmtree(extract_dir)
@@ -419,6 +450,9 @@ def process_archive(
           tarball.unlink()
       except Exception:
         LOGGER.warning("Failed to remove tarball %s; please clean manually", tarball)
+
+  if not success and tracker and not dry_run:
+    tracker.mark_failed(archive_path.name, "one or more tarballs failed")
 
   return success
 
@@ -517,11 +551,18 @@ def run_pipeline(
       break
     if not force_reprocess and tracker.is_processed(archive.name):
       continue
+    if not force_reprocess and tracker.is_failed(archive.name):
+      LOGGER.info("Archive %s previously failed; skipping (use --force-reprocess to retry).", archive.name)
+      continue
+    if force_reprocess and tracker.is_failed(archive.name):
+      tracker.clear_failure(archive.name)
     if not tracker.claim(archive.name):
       LOGGER.info("Archive %s already claimed by another worker; skipping for now.", archive.name)
       continue
+    if not dry_run:
+      tracker.set_active(archive.name)
     try:
-      if process_archive(
+      processed_ok = process_archive(
           archive,
           env,
           paths,
@@ -531,10 +572,19 @@ def run_pipeline(
           upload_enabled=upload_enabled,
           produce_jsonl=produce_jsonl,
           mode="ptt",
-      ):
-        tracker.mark_processed(archive.name)
+          tracker=None if dry_run else tracker,
+      )
+      if processed_ok:
+        if not dry_run:
+          tracker.mark_processed(archive.name)
         processed += 1
+    except Exception as exc:  # pragma: no cover - defensive
+      LOGGER.exception("Archive %s crashed: %s", archive, exc)
+      if not dry_run:
+        tracker.mark_failed(archive.name, f"unexpected error: {exc}")
     finally:
+      if not dry_run:
+        tracker.set_active(None)
       tracker.release(archive.name)
 
   print(f"[*] Linux pipeline complete. Processed {processed} archive(s).")

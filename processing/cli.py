@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import logging
 import sys
 import time
 from pathlib import Path
@@ -25,6 +26,7 @@ from .linux_pipeline import (
     validate_linux_prereqs,
 )
 
+LOGGER = logging.getLogger(__name__)
 
 def main() -> None:
   parser = argparse.ArgumentParser(description="Timesketch processing orchestrator.")
@@ -225,12 +227,15 @@ def run_watch_loop(
     once: bool,
 ) -> None:
   while True:
-    runner(
-        env_file=env_file,
-        sync_s3=not skip_sync,
-        dry_run=dry_run,
-        no_upload=no_upload,
-    )
+    try:
+      runner(
+          env_file=env_file,
+          sync_s3=not skip_sync,
+          dry_run=dry_run,
+          no_upload=no_upload,
+      )
+    except Exception:  # pragma: no cover - defensive
+      LOGGER.exception("Watcher iteration failed; continuing after sleep.")
     if once:
       break
     time.sleep(interval)
@@ -269,8 +274,9 @@ def process_single(
         print(f"{archive.name} is currently being processed by another worker; try again later.")
         return
       claimed = True
+      tracker.set_active(archive.name)
     try:
-      if process_windows_archive(
+      processed_ok = process_windows_archive(
           archive,
           env,
           paths,
@@ -281,11 +287,13 @@ def process_single(
           api_helper=api_helper,
           use_jsonl_upload=use_jsonl_upload,
           produce_jsonl=produce_jsonl,
-      ):
+      )
+      if processed_ok:
         if not dry_run:
           tracker.mark_processed(archive.name)
     finally:
       if claimed:
+        tracker.set_active(None)
         tracker.release(archive.name)
   else:
     upload_enabled = not (dry_run or no_upload)
@@ -300,12 +308,15 @@ def process_single(
     tracker = StateTracker(paths.state_dir / "linux_pipeline.json")
     claimed = False
     if not dry_run:
+      if tracker.is_failed(archive.name):
+        print(f"{archive.name} previously failed; rerunning anyway.")
       if not tracker.claim(archive.name):
         print(f"{archive.name} is currently being processed by another worker; try again later.")
         return
       claimed = True
+      tracker.set_active(archive.name)
     try:
-      if process_linux_archive(
+      processed_ok = process_linux_archive(
           archive,
           env,
           paths,
@@ -315,11 +326,14 @@ def process_single(
           upload_enabled=upload_enabled,
           produce_jsonl=produce_jsonl,
           mode="ptt",
-      ):
+          tracker=None if dry_run else tracker,
+      )
+      if processed_ok:
         if not dry_run:
           tracker.mark_processed(archive.name)
     finally:
       if claimed:
+        tracker.set_active(None)
         tracker.release(archive.name)
 
 
@@ -348,11 +362,15 @@ def run_linux_log2timeline(
   if tracker.is_processed(archive.name):
     print(f"{archive.name} already processed; skipping.")
     return
+  if tracker.is_failed(archive.name):
+    print(f"{archive.name} previously failed; rerunning.")
   if not tracker.claim(archive.name):
     print(f"{archive.name} currently claimed by another worker; try again later.")
     return
+  if not dry_run:
+    tracker.set_active(archive.name)
   try:
-    if process_linux_archive(
+    processed_ok = process_linux_archive(
         archive,
         env,
         paths,
@@ -362,9 +380,13 @@ def run_linux_log2timeline(
         upload_enabled=upload_enabled,
         produce_jsonl=produce_jsonl,
         mode="log2timeline",
-    ):
+        tracker=None if dry_run else tracker,
+    )
+    if processed_ok and not dry_run:
       tracker.mark_processed(archive.name)
   finally:
+    if not dry_run:
+      tracker.set_active(None)
     tracker.release(archive.name)
 
 
@@ -577,8 +599,20 @@ def show_status(env_file: Optional[str]) -> None:
       data = json.loads(path.read_text())
     except json.JSONDecodeError:
       continue
-    processed = data.get("processed") or data.keys()
-    summaries[name] = len(processed)
+    processed_entries = data.get("processed") or []
+    if isinstance(processed_entries, list):
+      processed_count = len(processed_entries)
+    elif isinstance(processed_entries, dict):
+      processed_count = len(processed_entries.keys())
+    else:
+      processed_count = 0
+    failures = data.get("failed")
+    failure_count = len(failures) if isinstance(failures, list) else 0
+    summaries[name] = {
+        "processed": processed_count,
+        "failed": failure_count,
+        "active": data.get("active"),
+    }
   print(json.dumps(summaries, indent=2))
 
 
