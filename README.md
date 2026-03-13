@@ -1,5 +1,27 @@
 # OSDFIR / Timesketch PoC
 
+## Source Of Truth Scope
+
+This repository is the source of truth for data processing and ingestion workflows.
+
+- `processing/` pipeline code and automation
+- Ingestion/parsing workflow docs
+- Pipeline-specific scripts and execution patterns
+
+Infrastructure/Fleet/Helm source of truth lives in `https://github.com/DFIR-Kev/osdfir-fci`.
+
+## Working Branch
+
+- `prod-prep-20260313`
+
+## Integration With osdfir-fci
+
+How pipeline and infrastructure must stay in sync is defined in:
+
+- `docs/osdfir-fci-integration-contract.md`
+
+Use this contract to keep data delivery to Timesketch/OpenSearch aligned with deployment expectations.
+
 This project deploys a complete **Open Source Digital Forensics and Incident Response (OSDFIR)** infrastructure on a local Kubernetes (K3s) cluster. It integrates Timesketch, OpenRelik, and Hashr, powered by a GPU-accelerated Ollama instance for LLM capabilities.
 
 ## Architecture Overview
