@@ -1,0 +1,72 @@
+{
+  "mappings": {
+    "properties": {
+      "__ts_timeline_id": { "type": "long" },
+      "datetime": { "type": "date" },
+      "timestamp_desc": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "message": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "Level": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 64 } }
+      },
+      "Computer": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "Channel": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 128 } }
+      },
+      "EventID": {
+        "type": "long"
+      },
+      "MitreTactics": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 512 } }
+      },
+      "MitreTags": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 512 } }
+      },
+      "OtherTags": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 512 } }
+      },
+      "RecordID": {
+        "type": "long"
+      },
+      "Details": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 1024 } }
+      },
+      "ExtraFieldInfo": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 1024 } }
+      },
+      "RuleFile": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "RuleID": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 128 } }
+      },
+      "EvtxFile": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 512 } }
+      },
+      "timestamp": { "type": "long" },
+      "tag": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "timesketch_label": { "type": "nested" }
+    }
+  }
+}

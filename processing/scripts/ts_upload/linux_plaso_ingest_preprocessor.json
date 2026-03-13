@@ -1,0 +1,100 @@
+{
+  "description": "Normalize SleuthKit bodyfile paths and strip noisy tags",
+  "processors": [
+    {
+      "drop": {
+        "if": "ctx.containsKey('data_type') && ctx.data_type == 'fs:stat'"
+      }
+    },
+    {
+      "remove": {
+        "field": "mode",
+        "ignore_missing": true,
+        "ignore_failure": true
+      }
+    },
+    {
+      "set": {
+        "field": "full_path",
+        "value": "{{{filename}}}",
+        "ignore_empty_value": true
+      }
+    },
+    {
+      "gsub": {
+        "field": "full_path",
+        "pattern": "\\\\x2f",
+        "replacement": "/",
+        "ignore_failure": true
+      }
+    },
+    {
+      "script": {
+        "ignore_failure": true,
+        "lang": "painless",
+        "source": "if (ctx.containsKey('full_path') && ctx.full_path != null) {\n  def path = ctx.full_path;\n  int lastSlash = path.lastIndexOf('/');\n  if (lastSlash >= 0) {\n    ctx.directory = path.substring(0, lastSlash);\n    ctx.file_name = path.substring(lastSlash + 1);\n  } else {\n    ctx.directory = '';\n    ctx.file_name = path;\n  }\n}"
+      }
+    },
+    {
+      "script": {
+        "ignore_failure": true,
+        "lang": "painless",
+        "params": {
+          "srcFields": ["source_ip_address", "source_address", "source_network_address", "ip_address"],
+          "srcPortFields": ["source_port", "port", "port_number"]
+        },
+        "source": "String value = null;\nfor (String field : params.srcFields) {\n  if (ctx.containsKey(field) && ctx.get(field) != null && !ctx.get(field).toString().isEmpty()) {\n    value = ctx.get(field).toString();\n    break;\n  }\n}\nif (value != null) {\n  ctx.src_ip = value;\n  if (value.contains(\":\")) {\n    ctx.src_ipv6 = value;\n  } else if (value.contains(\".\")) {\n    ctx.src_ipv4 = value;\n  }\n}\nString portValue = null;\nfor (String field : params.srcPortFields) {\n  if (ctx.containsKey(field) && ctx.get(field) != null && !ctx.get(field).toString().isEmpty()) {\n    portValue = ctx.get(field).toString();\n    break;\n  }\n}\nif (portValue != null) {\n  try {\n    ctx.src_port = Long.parseLong(portValue);\n  } catch (Exception e) {\n    // ignore parse errors\n  }\n}"
+      }
+    },
+    {
+      "script": {
+        "ignore_failure": true,
+        "lang": "painless",
+        "params": {
+          "extensions": [
+            "exe",
+            "dll",
+            "com",
+            "msi",
+            "ps1",
+            "bat",
+            "cmd",
+            "scr",
+            "vbs",
+            "js",
+            "bin",
+            "so",
+            "sh",
+            "py",
+            "pl",
+            "elf"
+          ]
+        },
+        "source": "boolean executable = false;\nif (ctx.containsKey('mode_as_string') && ctx.mode_as_string != null) {\n  String mode = ctx.mode_as_string.toString();\n  if (mode.contains('x')) {\n    executable = true;\n  }\n}\nif (!executable && ctx.containsKey('file_name') && ctx.file_name != null) {\n  String name = ctx.file_name.toString().toLowerCase();\n  int dot = name.lastIndexOf('.');\n  if (dot > -1 && dot < name.length() - 1) {\n    String ext = name.substring(dot + 1);\n    if (params.extensions.contains(ext)) {\n      executable = true;\n    }\n  }\n}\nctx.is_executable = executable;"
+      }
+    },
+    {
+      "script": {
+        "ignore_failure": true,
+        "lang": "painless",
+        "params": {
+          "tags": [
+            "linux_archive_all",
+            "linux_compressed_file",
+            "wrong_user_ownership_high",
+            "wrong_user_ownership_low"
+          ]
+        },
+        "source": "if (ctx.containsKey('tag') && ctx.tag != null) {\n  ctx.tag.removeIf(label -> params.tags.contains(label));\n}"
+      }
+    },
+    {
+      "script": {
+        "ignore_failure": true,
+        "lang": "painless",
+        "source": "List labels = ctx.containsKey('tag') && ctx.tag != null ? ctx.tag : new ArrayList();\nboolean hiddenFile = false;\nif (ctx.containsKey('file_name') && ctx.file_name != null) {\n  String name = ctx.file_name.toString();\n  hiddenFile = name.length() > 1 && name.startsWith(\".\") && !name.equals(\"..\") && !name.equals(\".\");\n}\nboolean hiddenDir = false;\nif (ctx.containsKey('directory') && ctx.directory != null) {\n  String dir = ctx.directory.toString();\n  for (String segment : dir.splitOnToken(\"/\")) {\n    if (segment == null || segment.isEmpty()) {\n      continue;\n    }\n    if (segment.length() > 1 && segment.startsWith(\".\")) {\n      hiddenDir = true;\n      break;\n    }\n  }\n}\nboolean hidden = hiddenFile || hiddenDir;\nctx.is_hidden = hidden;\nif (hiddenFile && !labels.contains(\"hidden_files\")) {\n  labels.add(\"hidden_files\");\n}\nif (hiddenDir && !labels.contains(\"hidden_directories\")) {\n  labels.add(\"hidden_directories\");\n}\nif (!labels.isEmpty()) {\n  ctx.tag = labels;\n}"
+      }
+    }
+  ]
+}
+

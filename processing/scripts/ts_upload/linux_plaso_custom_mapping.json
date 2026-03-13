@@ -1,0 +1,156 @@
+{
+  "mappings": {
+    "properties": {
+      "__ts_timeline_id": { "type": "long" },
+      "application": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "file_name": { "type": "keyword", "ignore_above": 512 },
+      "data": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "data_type": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "datetime": { "type": "date" },
+      "directory": { "type": "keyword", "ignore_above": 512 },
+      "display_name": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "doc_type": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "event_type": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "exit_status": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "facility": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "file_reference": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "file_size": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "filename": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "flags": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "full_path": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "src_ip": { "type": "keyword" },
+      "src_ipv4": { "type": "keyword" },
+      "src_ipv6": { "type": "keyword" },
+      "src_port": { "type": "long" },
+      "group_identifier": { "type": "long" },
+      "http_response_bytes": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "identifier": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "inode": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "message": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "message_status": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "message_type": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "mode_as_string": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "mode": { "type": "alias", "path": "mode_as_string" },
+      "offset": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "owner_identifier": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "parser": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "path_spec": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "sequence_number": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "severity": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "size": { "type": "long" },
+      "source_long": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "source_port": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "source_short": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "symbolic_link_target": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "tag": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "timesketch_label": { "type": "nested" },
+      "timestamp": { "type": "long" },
+      "timestamp_desc": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "user_identifier": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "version": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      }
+    }
+  }
+}
+

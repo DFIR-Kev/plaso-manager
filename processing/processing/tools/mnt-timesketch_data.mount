@@ -1,0 +1,14 @@
+[Unit]
+Description=Timesketch NAS mount
+After=network-online.target
+Wants=network-online.target
+
+[Mount]
+What=//10.19.160.51/Evidence_DAL01/0_DCowen/FS250916_Kaseya/timesketch_data
+Where=/mnt/timesketch_data
+Type=cifs
+Options=credentials=/etc/osdfir/smb-timesketch.cred,vers=3.0,iocharset=utf8,uid=999,gid=osdfir-ingest,dir_mode=0770,file_mode=0660
+
+[Install]
+WantedBy=multi-user.target
+
