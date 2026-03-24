@@ -635,8 +635,8 @@ def ingest_bodyfile(
   MD5|name|inode|mode_as_string|UID|GID|size|atime|mtime|ctime|crtime
   
   The bodyfile parser expects this exact format. Paths use forward slashes even for NTFS.
-  The existing Linux bodyfile mapping/preprocessor (linux_plaso_custom_mapping.json and
-  linux_plaso_ingest_preprocessor.json) should work for Windows bodyfiles as well, as they
+  The existing Linux bodyfile mapping/preprocessor files (linux -> shared mapping files)
+  should work for Windows bodyfiles as well, as they
   handle the standard bodyfile format and extract file_name/directory from the filename field.
   """
   if not bodyfile or not bodyfile.exists():

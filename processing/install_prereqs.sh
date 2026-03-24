@@ -193,8 +193,7 @@ else
 fi
 
 PLASO_IMAGES=(
-  "log2timeline/plaso:20240826"
-  "log2timeline/plaso:20250918"
+  "log2timeline/plaso:20260119"
 )
 echo "[*] Pulling log2timeline Docker images..."
 for PLASO_IMAGE in "${PLASO_IMAGES[@]}"; do
@@ -203,7 +202,7 @@ for PLASO_IMAGE in "${PLASO_IMAGES[@]}"; do
 done
 
 # Use the newer image for extracting tag files (default for wrapper script)
-PLASO_IMAGE="log2timeline/plaso:20250918"
+PLASO_IMAGE="log2timeline/plaso:20260119"
 TAG_DIR="/opt/plaso/data"
 mkdir -p "${TAG_DIR}"
 TAG_CONTAINER=$(docker create "${PLASO_IMAGE}" /bin/true 2>/dev/null) || TAG_CONTAINER=""
@@ -238,8 +237,8 @@ if [[ -n "${TAG_CONTAINER}" ]]; then
   copy_tag_file "tag_linux.txt"
   copy_mapping_file() {
     local dest_dir="/etc/timesketch"
-    local src_plaso="${REPO_ROOT}/processing/plaso.mappings"
-    local src_opensearch="${REPO_ROOT}/processing/opensearch.mappings"
+    local src_plaso="${REPO_ROOT}/processing/scripts/ts_upload/mappings/shared/plaso.mappings"
+    local src_opensearch="${REPO_ROOT}/processing/scripts/ts_upload/mappings/shared/opensearch.mappings"
     mkdir -p "${dest_dir}"
 
     if [[ -f "${src_plaso}" && -s "${src_plaso}" ]]; then
@@ -351,7 +350,7 @@ WRAPPER="${TOOLBIN}/plaso-docker.sh"
 cat > "${WRAPPER}" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-IMAGE="${TS_LOG2TIMELINE_IMAGE:-log2timeline/plaso:20250918}"
+IMAGE="${TS_LOG2TIMELINE_IMAGE:-log2timeline/plaso:20260119}"
 DATA_ROOT="${TS_DATA_ROOT:-/mnt/timesketch_data}"
 TEMP_ROOT="${TS_TEMP_ROOT:-/tmp/plaso}"
 MAPPINGS_SRC="${TS_OPENSEARCH_MAPPINGS:-/etc/timesketch/plaso.mappings}"
@@ -496,7 +495,7 @@ TS_LINUX_PREFIX=""
 TS_UPLOAD_MODE="opensearch_ts"
 TS_JSONL_EXPORT_ONLY="false"
 EOF
-  echo "[*] Wrote ${ENV_EXAMPLE}. Copy to .timesketch_env and update credentials."
+  echo "[*] Wrote ${ENV_EXAMPLE}. Copy to .timesketch_env.local (or set TS_ENV_FILE) and update credentials."
 fi
 
 # Create systemd unit templates (disabled by default).

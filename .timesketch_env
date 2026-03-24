@@ -1,12 +1,15 @@
 # Timesketch processing environment
+# This file is intentionally templated for local use only.
+# Prefer setting TS_ENV_FILE=/path/to/secrets.env (or using CI secret injection)
+# and keep production credentials out of repository history.
 
 TS_TIMESKETCH_URL="https://timesketch.fcilabs.com"
-TS_TIMESKETCH_USERNAME="timesketch"
-TS_TIMESKETCH_PASSWORD="5HulFi2H7OMKHh1G"
-TS_PASSWORD="5HulFi2H7OMKHh1G"
-TS_PASSWORD_FOR_RESET="5HulFi2H7OMKHh1G"
+TS_TIMESKETCH_USERNAME=""
+TS_TIMESKETCH_PASSWORD=""
+TS_PASSWORD=""
+TS_PASSWORD_FOR_RESET=""
 TS_TIMESKETCH_AUTH_MODE="userpass"
-TS_TIMESKETCH_TOKEN="ozqO-guIgH63bW8H3hRHT0OagAEIF78kx5fNKyo4TpY="
+TS_TIMESKETCH_TOKEN=""
 TS_TIMESKETCH_CLIENT_ID=""
 TS_TIMESKETCH_CLIENT_SECRET=""
 TS_WINDOWS_SKETCH_ID="7"
@@ -22,7 +25,7 @@ TS_TIMESKETCH_CLI_EXTRA_ARGS=""
 ## Acquisition handling
 
 # Password used for encrypted IZE archives (still required even when using mount-zip)
-TS_IZE_PASSWORD="Cra_F0rens1cs!"
+TS_IZE_PASSWORD=""
 # Optional file providing the same password for mount-zip stdin automation
 TS_ZIP_PASSWORD_FILE="~/.zip_pass"
 TS_DATA_ROOT="/mnt/timesketch_data"
@@ -35,7 +38,7 @@ TS_LINUX_WATCH_DIR="/mnt/timesketch_data/aws_sync/uacacquisitions"
 
 TS_HAYABUSA_ZIP="/opt/hayabusa"
 TS_PTT_ROOT="/opt/dfis"
-TS_PTT_IOC_FILE="/home/fci/l2t/plaso-pipeline/iocs-20251214.txt"
+TS_PTT_IOC_FILE="/home/fci/l2t/plaso-manager/iocs-20251214.txt"
 TS_MFTECMD_PATH="dotnet /opt/MFTEcmd/MFTECmd.dll"
 TS_CONVERTER_SCRIPT="processing/tools/convert_plaso_timestamps.py"
 
@@ -47,8 +50,7 @@ TS_TIMESKETCH_VERIFY_SSL="true"
 
 ## Log2timeline defaults
 
-TS_LOG2TIMELINE_IMAGE="log2timeline/plaso:20240826"
-# TS_LOG2TIMELINE_IMAGE="log2timeline/plaso:20250918"
+TS_LOG2TIMELINE_IMAGE="log2timeline/plaso:20260119"
 TS_L2T_TIMEZONE="UTC"
 TS_L2T_STATUS_VIEW=""
 TS_L2T_LOGFILE="/tmp/plaso/log2timeline.log"

@@ -47,7 +47,7 @@ sys.path.insert(0, processing_root_str)
 
 # Now import should work naturally
 try:
-  from processing.lib.env import ProcessingEnv, load_env  # type: ignore
+  from processing.lib.env import ProcessingEnv, load_env, validate_upload_credentials  # type: ignore
 except ModuleNotFoundError as e:
   # Provide helpful diagnostics if import still fails
   print(f"ERROR: Failed to import processing.lib: {e}", file=sys.stderr)
@@ -357,6 +357,11 @@ def parse_args() -> argparse.Namespace:
       help="Use Windows-specific custom mappings (TS_WINDOWS_CUSTOM_UPLOAD_MAP/TS_WINDOWS_CUSTOM_INGEST_PREPROCESSOR).",
   )
   parser.add_argument(
+      "--use-macos-mappings",
+      action="store_true",
+      help="Use macOS-specific custom mappings (TS_MACOS_CUSTOM_UPLOAD_MAP/TS_MACOS_CUSTOM_INGEST_PREPROCESSOR).",
+  )
+  parser.add_argument(
       "--custom-map-upload",
       help="Path to custom OpenSearch mapping JSON (alternative to platform-specific flags).",
   )
@@ -388,6 +393,38 @@ def parse_args() -> argparse.Namespace:
       help="Ignore tracker state entirely and upload every file.",
   )
   return parser.parse_args()
+
+
+def _redact_secret(value: Optional[str]) -> str:
+  """Return a redacted representation safe to print in logs."""
+  if not value:
+    return "<empty>"
+  if len(value) <= 8:
+    return "*" * len(value)
+  return f"{value[:2]}...{value[-2:]}"
+
+
+def _log_runtime_secret_summary(env: ProcessingEnv) -> None:
+  """Print a short, redacted secret status line for operator visibility."""
+  print(
+      "Runtime secret state: "
+      f"TS_TIMESKETCH_AUTH_MODE={env.timesketch_auth_mode}, "
+      f"TS_TIMESKETCH_TOKEN={_redact_secret(env.timesketch_token)}, "
+      f"TS_TIMESKETCH_USERNAME={_redact_secret(env.timesketch_username)}, "
+      f"TS_TIMESKETCH_PASSWORD={'***' if env.timesketch_password else '<empty>'}, "
+      f"TS_OPENSEARCH_USER={_redact_secret(env.opensearch_user)}, "
+      f"TS_OPENSEARCH_PASSWORD={'***' if env.opensearch_password else '<empty>'}"
+  )
+
+
+def _validate_upload_runtime(env: ProcessingEnv) -> None:
+  """Fail fast for missing/placeholder credentials in upload mode."""
+  issues = validate_upload_credentials(env)
+  if not issues:
+    return
+  for issue in issues:
+    print(f"ERROR: {issue}", file=sys.stderr)
+  raise RuntimeError("Upload preflight validation failed: missing/invalid credentials.")
 
 
 def collect_files(files: Optional[List[str]], directory: Optional[str], recursive: bool) -> List[Path]:
@@ -551,6 +588,13 @@ def main() -> int:
   args = parse_args()
   env = load_env(args.env_file)
   target_sketch = args.sketch_id or env.windows_sketch_id or env.other_sketch_id
+  _log_runtime_secret_summary(env)
+  if not args.dry_run:
+    try:
+      _validate_upload_runtime(env)
+    except RuntimeError as exc:
+      print(exc, file=sys.stderr)
+      return 1
   if target_sketch is None:
     print("Error: provide --sketch-id or set TS_WINDOWS_SKETCH_ID/TS_OTHER_SKETCH_ID", file=sys.stderr)
     return 1
@@ -596,13 +640,19 @@ def main() -> int:
   tracker_entries = load_tracker(tracker_path)
 
   # Validate mutually exclusive platform mapping flags
-  platform_flags = [args.use_linux_mappings, args.use_windows_mappings]
+  platform_flags = [args.use_linux_mappings, args.use_windows_mappings, args.use_macos_mappings]
   if sum(platform_flags) > 1:
-    print("Error: --use-linux-mappings and --use-windows-mappings are mutually exclusive.", file=sys.stderr)
+    print(
+        "Error: --use-linux-mappings, --use-windows-mappings, and --use-macos-mappings are mutually exclusive.",
+        file=sys.stderr,
+    )
     return 1
 
-  if args.custom_map_upload and (args.use_linux_mappings or args.use_windows_mappings):
-    print("Error: --custom-map-upload cannot be used with --use-linux-mappings or --use-windows-mappings.", file=sys.stderr)
+  if args.custom_map_upload and (args.use_linux_mappings or args.use_windows_mappings or args.use_macos_mappings):
+    print(
+        "Error: --custom-map-upload cannot be used with --use-linux-mappings, --use-windows-mappings, or --use-macos-mappings.",
+        file=sys.stderr,
+    )
     return 1
 
   # Determine mapping files to use
@@ -621,6 +671,12 @@ def main() -> int:
       custom_map_path = env.windows_custom_upload_map
     if env.windows_custom_ingest_preprocessor:
       custom_preprocessor = env.windows_custom_ingest_preprocessor
+  elif args.use_macos_mappings:
+    # Use macOS-specific mappings
+    if env.macos_custom_upload_map:
+      custom_map_path = env.macos_custom_upload_map
+    if env.macos_custom_ingest_preprocessor:
+      custom_preprocessor = env.macos_custom_ingest_preprocessor
   elif args.custom_map_upload:
     # Use explicitly provided custom mappings
     custom_map_path = Path(args.custom_map_upload).expanduser().resolve()
@@ -667,17 +723,75 @@ def main() -> int:
       )
       return 1
 
+  if args.use_macos_mappings:
+    if not env.macos_custom_upload_map:
+      print(
+          "Error: --use-macos-mappings requires TS_MACOS_CUSTOM_UPLOAD_MAP to be set.",
+          file=sys.stderr,
+      )
+      return 1
+    if not env.macos_custom_upload_map.exists():
+      print(
+          f"Error: TS_MACOS_CUSTOM_UPLOAD_MAP not found: {env.macos_custom_upload_map}",
+          file=sys.stderr,
+      )
+      return 1
+    if env.macos_custom_upload_map.stat().st_size == 0:
+      print(
+          f"Error: TS_MACOS_CUSTOM_UPLOAD_MAP is empty: {env.macos_custom_upload_map}",
+          file=sys.stderr,
+      )
+      return 1
+    if not env.macos_custom_ingest_preprocessor:
+      print(
+          "Error: --use-macos-mappings requires TS_MACOS_CUSTOM_INGEST_PREPROCESSOR to be set.",
+          file=sys.stderr,
+      )
+      return 1
+    if not env.macos_custom_ingest_preprocessor.exists():
+      print(
+          "Error: TS_MACOS_CUSTOM_INGEST_PREPROCESSOR not found: "
+          f"{env.macos_custom_ingest_preprocessor}",
+          file=sys.stderr,
+      )
+      return 1
+    if env.macos_custom_ingest_preprocessor.stat().st_size == 0:
+      print(
+          "Error: TS_MACOS_CUSTOM_INGEST_PREPROCESSOR is empty: "
+          f"{env.macos_custom_ingest_preprocessor}",
+          file=sys.stderr,
+      )
+      return 1
+
   # Validate that requested mapping files exist
   if custom_map_path and not custom_map_path.exists():
-    mapping_type = "Linux" if args.use_linux_mappings else "Windows" if args.use_windows_mappings else "custom"
-    source = "TS_LINUX_CUSTOM_UPLOAD_MAP" if args.use_linux_mappings else "TS_WINDOWS_CUSTOM_UPLOAD_MAP" if args.use_windows_mappings else "--custom-map-upload"
+    mapping_type = "Linux" if args.use_linux_mappings else "Windows" if args.use_windows_mappings else "macOS" if args.use_macos_mappings else "custom"
+    source = (
+        "TS_LINUX_CUSTOM_UPLOAD_MAP"
+        if args.use_linux_mappings
+        else "TS_WINDOWS_CUSTOM_UPLOAD_MAP"
+        if args.use_windows_mappings
+        else "TS_MACOS_CUSTOM_UPLOAD_MAP"
+        if args.use_macos_mappings
+        else "--custom-map-upload"
+    )
     print(f"{mapping_type} mapping file not found: {custom_map_path}", file=sys.stderr)
     print(f"Please ensure the file exists or check the {source} configuration.", file=sys.stderr)
     return 1
 
   if custom_preprocessor and not custom_preprocessor.exists():
-    preprocessor_type = "Linux" if args.use_linux_mappings else "Windows" if args.use_windows_mappings else "custom"
-    source = "TS_LINUX_CUSTOM_INGEST_PREPROCESSOR" if args.use_linux_mappings else "TS_WINDOWS_CUSTOM_INGEST_PREPROCESSOR" if args.use_windows_mappings else "--custom-ingest-preprocessor"
+    preprocessor_type = (
+        "Linux" if args.use_linux_mappings else "Windows" if args.use_windows_mappings else "macOS" if args.use_macos_mappings else "custom"
+    )
+    source = (
+        "TS_LINUX_CUSTOM_INGEST_PREPROCESSOR"
+        if args.use_linux_mappings
+        else "TS_WINDOWS_CUSTOM_INGEST_PREPROCESSOR"
+        if args.use_windows_mappings
+        else "TS_MACOS_CUSTOM_INGEST_PREPROCESSOR"
+        if args.use_macos_mappings
+        else "--custom-ingest-preprocessor"
+    )
     print(f"{preprocessor_type} ingest preprocessor file not found: {custom_preprocessor}", file=sys.stderr)
     print(f"Please ensure the file exists or check the {source} configuration.", file=sys.stderr)
     return 1

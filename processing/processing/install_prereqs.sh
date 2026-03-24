@@ -193,8 +193,7 @@ else
 fi
 
 PLASO_IMAGES=(
-  "log2timeline/plaso:20240826"
-  "log2timeline/plaso:20250918"
+  "log2timeline/plaso:20260119"
 )
 echo "[*] Pulling log2timeline Docker images..."
 for PLASO_IMAGE in "${PLASO_IMAGES[@]}"; do
@@ -203,7 +202,7 @@ for PLASO_IMAGE in "${PLASO_IMAGES[@]}"; do
 done
 
 # Use the newer image for extracting tag files (default for wrapper script)
-PLASO_IMAGE="log2timeline/plaso:20250918"
+PLASO_IMAGE="log2timeline/plaso:20260119"
 TAG_DIR="/opt/plaso/data"
 mkdir -p "${TAG_DIR}"
 TAG_CONTAINER=$(docker create "${PLASO_IMAGE}" /bin/true 2>/dev/null) || TAG_CONTAINER=""
@@ -268,35 +267,52 @@ echo "[*] Installing custom mapping files to /mnt/timesketch_data/..."
 mkdir -p "/mnt/timesketch_data"
 
 # Copy Linux-specific mappings
-if [[ -f "${REPO_ROOT}/processing/scripts/ts_upload/linux_plaso_custom_mapping.json" ]]; then
-  cp "${REPO_ROOT}/processing/scripts/ts_upload/linux_plaso_custom_mapping.json" "/mnt/timesketch_data/linux_plaso_custom_mapping.json"
+if [[ -f "${REPO_ROOT}/processing/scripts/ts_upload/mappings/linux/custom_mapping.json" ]]; then
+  cp "${REPO_ROOT}/processing/scripts/ts_upload/mappings/linux/custom_mapping.json" "/mnt/timesketch_data/linux_plaso_custom_mapping.json"
   chmod 0644 "/mnt/timesketch_data/linux_plaso_custom_mapping.json"
   echo "[*] Installed linux_plaso_custom_mapping.json to /mnt/timesketch_data/"
 else
-  echo "[!] Linux custom mapping file not found at ${REPO_ROOT}/processing/scripts/ts_upload/linux_plaso_custom_mapping.json"
+  echo "[!] Linux custom mapping file not found at ${REPO_ROOT}/processing/scripts/ts_upload/mappings/linux/custom_mapping.json"
 fi
 
-if [[ -f "${REPO_ROOT}/processing/scripts/ts_upload/linux_plaso_ingest_preprocessor.json" ]]; then
-  cp "${REPO_ROOT}/processing/scripts/ts_upload/linux_plaso_ingest_preprocessor.json" "/mnt/timesketch_data/linux_plaso_ingest_preprocessor.json"
+if [[ -f "${REPO_ROOT}/processing/scripts/ts_upload/mappings/linux/ingest_preprocessor.json" ]]; then
+  cp "${REPO_ROOT}/processing/scripts/ts_upload/mappings/linux/ingest_preprocessor.json" "/mnt/timesketch_data/linux_plaso_ingest_preprocessor.json"
   chmod 0644 "/mnt/timesketch_data/linux_plaso_ingest_preprocessor.json"
   echo "[*] Installed linux_plaso_ingest_preprocessor.json to /mnt/timesketch_data/"
 else
-  echo "[!] Linux ingest preprocessor file not found at ${REPO_ROOT}/processing/scripts/ts_upload/linux_plaso_ingest_preprocessor.json"
+  echo "[!] Linux ingest preprocessor file not found at ${REPO_ROOT}/processing/scripts/ts_upload/mappings/linux/ingest_preprocessor.json"
+fi
+
+# Copy optional Windows-specific mappings (used when TS_WINDOWS_* paths are configured)
+if [[ -f "${REPO_ROOT}/processing/scripts/ts_upload/mappings/windows/custom_mapping.json" ]]; then
+  cp "${REPO_ROOT}/processing/scripts/ts_upload/mappings/windows/custom_mapping.json" "/mnt/timesketch_data/windows_plaso_custom_mapping.json"
+  chmod 0644 "/mnt/timesketch_data/windows_plaso_custom_mapping.json"
+  echo "[*] Installed windows_plaso_custom_mapping.json to /mnt/timesketch_data/"
+else
+  echo "[!] Windows custom mapping file not found at ${REPO_ROOT}/processing/scripts/ts_upload/mappings/windows/custom_mapping.json"
+fi
+
+if [[ -f "${REPO_ROOT}/processing/scripts/ts_upload/mappings/windows/ingest_preprocessor.json" ]]; then
+  cp "${REPO_ROOT}/processing/scripts/ts_upload/mappings/windows/ingest_preprocessor.json" "/mnt/timesketch_data/windows_plaso_ingest_preprocessor.json"
+  chmod 0644 "/mnt/timesketch_data/windows_plaso_ingest_preprocessor.json"
+  echo "[*] Installed windows_plaso_ingest_preprocessor.json to /mnt/timesketch_data/"
+else
+  echo "[!] Windows ingest preprocessor file not found at ${REPO_ROOT}/processing/scripts/ts_upload/mappings/windows/ingest_preprocessor.json"
 fi
 
 # Copy Hayabusa-specific mappings
-if [[ -f "${REPO_ROOT}/processing/scripts/ts_upload/hayabusa_custom_mapping.json" ]]; then
+if [[ -f "${REPO_ROOT}/processing/scripts/ts_upload/mappings/hayabusa/hayabusa_custom_mapping.json" ]]; then
   # Copy to /mnt/timesketch_data/ for pod accessibility
-  cp "${REPO_ROOT}/processing/scripts/ts_upload/hayabusa_custom_mapping.json" "/mnt/timesketch_data/hayabusa_custom_mapping.json"
+  cp "${REPO_ROOT}/processing/scripts/ts_upload/mappings/hayabusa/hayabusa_custom_mapping.json" "/mnt/timesketch_data/hayabusa_custom_mapping.json"
   chmod 0644 "/mnt/timesketch_data/hayabusa_custom_mapping.json"
   echo "[*] Installed hayabusa_custom_mapping.json to /mnt/timesketch_data/"
   # Also copy to /etc/timesketch/ for plaso container accessibility (mounted via plaso-docker.sh)
   mkdir -p "/etc/timesketch"
-  cp "${REPO_ROOT}/processing/scripts/ts_upload/hayabusa_custom_mapping.json" "/etc/timesketch/hayabusa_custom_mapping.json"
+  cp "${REPO_ROOT}/processing/scripts/ts_upload/mappings/hayabusa/hayabusa_custom_mapping.json" "/etc/timesketch/hayabusa_custom_mapping.json"
   chmod 0644 "/etc/timesketch/hayabusa_custom_mapping.json"
   echo "[*] Installed hayabusa_custom_mapping.json to /etc/timesketch/ (accessible to plaso container)"
 else
-  echo "[!] Hayabusa custom mapping file not found at ${REPO_ROOT}/processing/scripts/ts_upload/hayabusa_custom_mapping.json"
+  echo "[!] Hayabusa custom mapping file not found at ${REPO_ROOT}/processing/scripts/ts_upload/mappings/hayabusa/hayabusa_custom_mapping.json"
 fi
 
 HAYABUSA_VERSION="3.7.0"
@@ -393,7 +409,7 @@ else
 #!/usr/bin/env bash
 # ... fallback content ...
 set -euo pipefail
-IMAGE="${TS_LOG2TIMELINE_IMAGE:-log2timeline/plaso:20250918}"
+IMAGE="${TS_LOG2TIMELINE_IMAGE:-log2timeline/plaso:20260119}"
 DATA_ROOT="${TS_DATA_ROOT:-/mnt/timesketch_data}"
 TEMP_ROOT="${TS_TEMP_ROOT:-/tmp/plaso}"
 MAPPINGS_SRC="${TS_OPENSEARCH_MAPPINGS:-/etc/timesketch/plaso.mappings}"
@@ -540,7 +556,7 @@ TS_LINUX_PREFIX=""
 TS_UPLOAD_MODE="opensearch_ts"
 TS_JSONL_EXPORT_ONLY="false"
 EOF
-  echo "[*] Wrote ${ENV_EXAMPLE}. Copy to .timesketch_env and update credentials."
+  echo "[*] Wrote ${ENV_EXAMPLE}. Copy to .timesketch_env.local (or set TS_ENV_FILE) and update credentials."
 fi
 
 # Create systemd unit templates (disabled by default).

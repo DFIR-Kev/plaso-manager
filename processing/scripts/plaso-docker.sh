@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # located at /usr/local/bin/plaso-docker.sh
 set -euo pipefail
-IMAGE="${TS_LOG2TIMELINE_IMAGE:-log2timeline/plaso:20250918}"
+IMAGE="${TS_LOG2TIMELINE_IMAGE:-log2timeline/plaso:20260119}"
 DATA_ROOT="${TS_DATA_ROOT:-/mnt/timesketch_data}"
 TEMP_ROOT="${TS_TEMP_ROOT:-/tmp/plaso}"
 MAPPINGS_SRC="${TS_OPENSEARCH_MAPPINGS:-/etc/timesketch/plaso.mappings}"

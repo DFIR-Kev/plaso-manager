@@ -1,0 +1,56 @@
+name: plaso upload dry-run
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ts-upload-dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Render temporary TS_ENV_FILE
+        env:
+          TIMESKETCH_URL: ${{ secrets.TIMESKETCH_URL }}
+          TIMESKETCH_TOKEN: ${{ secrets.TIMESKETCH_TOKEN }}
+          OPENSEARCH_HOST: ${{ secrets.OPENSEARCH_HOST }}
+          OPENSEARCH_USER: ${{ secrets.OPENSEARCH_USER }}
+          OPENSEARCH_PASSWORD: ${{ secrets.OPENSEARCH_PASSWORD }}
+        run: |
+          cat > /tmp/timesketch.env <<'EOF'
+          TS_TIMESKETCH_URL="${TIMESKETCH_URL}"
+          TS_TIMESKETCH_AUTH_MODE="http-basic"
+          TS_TIMESKETCH_TOKEN="${TIMESKETCH_TOKEN}"
+          TS_OPENSEARCH_HOST="${OPENSEARCH_HOST}"
+          TS_OPENSEARCH_USER="${OPENSEARCH_USER}"
+          TS_OPENSEARCH_PASSWORD="${OPENSEARCH_PASSWORD}"
+          TS_OPENSEARCH_USE_SSL="true"
+          TS_OPENSEARCH_VERIFY_CERTS="true"
+          TS_OPENSEARCH_MAPPINGS="/etc/timesketch/plaso.mappings"
+          EOF
+          chmod 600 /tmp/timesketch.env
+          echo "TS_ENV_FILE=/tmp/timesketch.env" >> "$GITHUB_ENV"
+        shell: bash
+
+      - name: Run plaso upload dry-run
+        env:
+          SKETCH_ID: ${{ secrets.TIMESKETCH_DRYRUN_SKETCH_ID }}
+        run: |
+          touch /tmp/smoke-upload-check.plaso
+          python processing/scripts/ts_upload/ts_upload_plaso.py \
+            --env-file "${TS_ENV_FILE}" \
+            --sketch-id "${SKETCH_ID}" \
+            --file /tmp/smoke-upload-check.plaso \
+            --dry-run \
+            --status-view "none"
+        shell: bash
+
+      - name: Remove temporary secret file
+        if: always()
+        run: |
+          rm -f /tmp/timesketch.env
+          rm -f /tmp/smoke-upload-check.plaso

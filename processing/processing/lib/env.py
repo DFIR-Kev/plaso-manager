@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 import os
 import shlex
+import stat
+import sys
 
 
 ENV_FILE_DEFAULT = ".timesketch_env"
@@ -105,6 +107,8 @@ class ProcessingEnv:
   linux_custom_ingest_preprocessor: Optional[Path] = None
   windows_custom_upload_map: Optional[Path] = None
   windows_custom_ingest_preprocessor: Optional[Path] = None
+  macos_custom_upload_map: Optional[Path] = None
+  macos_custom_ingest_preprocessor: Optional[Path] = None
   hayabusa_custom_upload_map: Optional[Path] = None
   hayabusa_custom_ingest_preprocessor: Optional[Path] = None
   hayabusa_unified_timeline: Optional[str] = None
@@ -139,6 +143,85 @@ def _parse_optional_bool(value: Optional[str]) -> Optional[bool]:
   if value is None or value == "":
     return None
   return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _is_placeholder_secret(value: Optional[str]) -> bool:
+  """Return true when a secret value is missing or clearly placeholder-like."""
+  if value is None:
+    return False
+  stripped = value.strip()
+  if not stripped:
+    return True
+  lowered = stripped.lower()
+  return lowered in {
+      "changeme",
+      "change-me",
+      "change_me",
+      "placeholder",
+      "password",
+      "token",
+      "your_password",
+      "your_token",
+      "your_secret",
+  }
+
+
+def validate_upload_credentials(env: ProcessingEnv) -> List[str]:
+  """Return user-facing validation issues for upload-time credentials."""
+  issues: List[str] = []
+  auth_mode = (env.timesketch_auth_mode or "userpass").lower()
+
+  if auth_mode in {"userpass", "http-basic"}:
+    has_token = bool(env.timesketch_token and not _is_placeholder_secret(env.timesketch_token))
+    has_user = bool(
+      env.timesketch_username and not _is_placeholder_secret(env.timesketch_username)
+    )
+    has_pass = bool(
+      env.timesketch_password and not _is_placeholder_secret(env.timesketch_password)
+    )
+    if not has_token and not (has_user and has_pass):
+      issues.append(
+          "Provide either TS_TIMESKETCH_TOKEN or both TS_TIMESKETCH_USERNAME and TS_TIMESKETCH_PASSWORD."
+      )
+    if env.timesketch_username and not has_user:
+      issues.append("TS_TIMESKETCH_USERNAME appears to be a placeholder.")
+    if env.timesketch_password and not has_pass:
+      issues.append("TS_TIMESKETCH_PASSWORD appears to be a placeholder.")
+    if env.timesketch_token and not has_token:
+      issues.append("TS_TIMESKETCH_TOKEN appears to be a placeholder.")
+  elif auth_mode == "oauth":
+    has_client = bool(
+      env.timesketch_client_id and not _is_placeholder_secret(env.timesketch_client_id)
+      and env.timesketch_client_secret
+      and not _is_placeholder_secret(env.timesketch_client_secret)
+    )
+    if not has_client:
+      issues.append(
+          "TS_TIMESKETCH_CLIENT_ID and TS_TIMESKETCH_CLIENT_SECRET are required for oauth mode."
+      )
+  else:
+    issues.append(f"Unsupported TS_TIMESKETCH_AUTH_MODE '{env.timesketch_auth_mode}'.")
+
+  if env.opensearch_user and _is_placeholder_secret(env.opensearch_user):
+    issues.append("TS_OPENSEARCH_USER appears to be a placeholder.")
+  if env.opensearch_password and _is_placeholder_secret(env.opensearch_password):
+    issues.append("TS_OPENSEARCH_PASSWORD appears to be a placeholder.")
+  if bool(env.opensearch_user) != bool(env.opensearch_password):
+    issues.append("TS_OPENSEARCH_USER and TS_OPENSEARCH_PASSWORD must be configured together.")
+
+  return issues
+
+
+def warn_on_insecure_env_file(path: Path) -> None:
+  """Warn if the loaded env file has weak filesystem permissions."""
+  if not path.exists():
+    return
+  mode = path.stat().st_mode
+  if mode & (stat.S_IRWXG | stat.S_IRWXO):
+    print(
+        f"WARNING: {path} is not restricted to owner-only access (chmod 600 recommended).",
+        file=sys.stderr,
+    )
 
 
 def _strip_quotes(value: str) -> str:
@@ -186,6 +269,7 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
   else:
     env_path = env_path.resolve()
   config_dir = env_path.parent
+  warn_on_insecure_env_file(env_path)
   file_values = _load_file(env_path)
 
   def get(key: str, default: Optional[str] = None) -> Optional[str]:
@@ -235,7 +319,7 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       state_dir=state_dir,
       converter_script=_resolve_path(get("TS_CONVERTER_SCRIPT"), config_dir) or _get_default_converter_script(),
       ize_password=get("TS_IZE_PASSWORD"),
-      log2timeline_image=get("TS_LOG2TIMELINE_IMAGE", "log2timeline/plaso:20250918"),
+      log2timeline_image=get("TS_LOG2TIMELINE_IMAGE", "log2timeline/plaso:20260119"),
       hayabusa_path=_optional_path(get("TS_HAYABUSA_ZIP")),
       hayabusa_rules=_optional_path(get("TS_HAYABUSA_RULES")),
       ptt_root=_optional_path(get("TS_PTT_ROOT")),
@@ -298,6 +382,8 @@ def load_env(env_file: Optional[str] = None) -> ProcessingEnv:
       linux_custom_ingest_preprocessor=_resolve_path(get("TS_LINUX_CUSTOM_INGEST_PREPROCESSOR"), config_dir),
       windows_custom_upload_map=_resolve_path(get("TS_WINDOWS_CUSTOM_UPLOAD_MAP"), config_dir),
       windows_custom_ingest_preprocessor=_resolve_path(get("TS_WINDOWS_CUSTOM_INGEST_PREPROCESSOR"), config_dir),
+      macos_custom_upload_map=_resolve_path(get("TS_MACOS_CUSTOM_UPLOAD_MAP"), config_dir),
+      macos_custom_ingest_preprocessor=_resolve_path(get("TS_MACOS_CUSTOM_INGEST_PREPROCESSOR"), config_dir),
       hayabusa_custom_upload_map=_resolve_path(get("TS_HAYABUSA_CUSTOM_UPLOAD_MAP"), config_dir),
       hayabusa_custom_ingest_preprocessor=_resolve_path(get("TS_HAYABUSA_CUSTOM_INGEST_PREPROCESSOR"), config_dir),
       hayabusa_unified_timeline=get("TS_HAYABUSA_UNIFIED_TIMELINE"),

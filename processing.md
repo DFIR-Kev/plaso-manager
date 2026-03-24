@@ -37,6 +37,10 @@ For detailed installation instructions, setup steps, and configuration guides, p
 * **Credentials**: Run `./timesketch/k8s/get-osdfir-creds.sh` to reveal default passwords.
 * **Config Updates**: Run `./timesketch/k8s/render-timesketch-configmap.sh` to apply changes to `timesketch.conf` and restart services.
 
+## Testing
+
+Use `docs/pipeline-testing.md` for the recommended, staged testing process.
+
 ## Artifact Sync & Coordination
 
 All acquisition data is mirrored locally before processing. Run the `sync-s3` command (or let the cron jobs on `timesketch0` do it) to synchronize `s3://fcishare/users/kaseya/incoming/velo/` into `/mnt/timesketch_data/aws_sync`:

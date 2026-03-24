@@ -27,6 +27,8 @@ env/
 .env
 *.env
 !.timesketch_env
+!.timesketch_env.example
+.timesketch_env.local
 
 # Test / coverage / type-checker caches
 .pytest_cache/
